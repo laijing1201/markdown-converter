@@ -9,7 +9,7 @@ Markdown 是底层技术，不是使用门槛：普通用户不需要懂 Markdow
 | 入口 | 适合谁 | 说明 |
 |------|--------|------|
 | **MarkDoc Web（在线版）** | 所有人 | **无需安装、无需登录**，打开即用；全部转换在浏览器本地完成 |
-| **MarkDoc Android（安卓端）** | 手机 / 平板用户 | **同一套代码，功能全同步**：PWA「添加到主屏幕」免构建即用，或用 Capacitor 出 APK（见 [docs/android.md](docs/android.md)） |
+| **MarkDoc Android（安卓端）** | 手机 / 平板用户 | **同一套代码，功能全同步**：PWA「添加到主屏幕」免构建即用，或用 Capacitor 出 APK（见 [docs/guides/android.md](docs/guides/android.md)） |
 | **MarkDoc Desktop（桌面增强版）** | 频繁处理本地文档的用户 | 拥有 Web 全部核心能力，额外提供：原生文件选择器、本地 Markdown 打开/保存、桌面工作流 |
 | **MarkDoc Extension（浏览器扩展）** | ChatGPT / DeepSeek 重度用户 | 在 AI 页面直接把回答导出为 Word / PDF，或发送到 MarkDoc Web 中编辑 |
 
@@ -25,7 +25,7 @@ Markdown 是底层技术，不是使用门槛：普通用户不需要懂 Markdow
 
 不注册、不登录、不上传服务器；文档转换（含 PDF 字体子集化）全部在浏览器本地完成。PDF 字体在首次导出时**按文档实际用到的字族/字重按需加载**并缓存（Cache API 跨会话缓存），首屏不会下载大字体文件。
 
-> 需要打开本地 Markdown、自动保存或桌面文件管理？可以在 Web 版基础上下载 [MarkDoc Desktop](https://github.com/laijing1201/markdown-converter/releases/latest)（可选增强，在线版功能不受影响）。
+> 需要打开本地 Markdown、自动保存或桌面文件管理？可以在 Web 版基础上使用 [MarkDoc Desktop](#markdoc-desktop)（自行构建：`npm run build:electron`；可选增强，在线版功能不受影响）。
 
 ## ✨ 核心特性
 
@@ -63,7 +63,7 @@ Markdown 是底层技术，不是使用门槛：普通用户不需要懂 Markdow
 - 四端共用同一条转换管线：Markdown 解析 → 预览 DOM → DOCX 导出（OMML 公式）→ 真文本 PDF（pdf-lib + harfbuzz 子集字体）；扩展导出引擎复用同一套 `buildDocxBlob` / `buildPdf` Blob 入口，没有第二套导出实现
 - 平台差异收敛在 `src/platform/`（capabilities + adapter）：core 导出器只产出 Blob，「怎么保存」（浏览器下载 / Electron 原生另存为 / 安卓系统分享面板）由平台层决定
 - 桌面增强通过 `electron/preload.ts` 的 contextBridge 白名单暴露（打开本地 Markdown / 原生另存为），渲染进程与 Node 隔离
-- 安卓端用 Capacitor 复用同一 Web 构建产物（`npm run android:sync`），Web 端另带 PWA manifest + Service Worker（添加到主屏幕 / 离线壳），详见 [docs/android.md](docs/android.md)
+- 安卓端用 Capacitor 复用同一 Web 构建产物（`npm run android:sync`），Web 端另带 PWA manifest + Service Worker（添加到主屏幕 / 离线壳），详见 [docs/guides/android.md](docs/guides/android.md)
 
 | 类别 | 技术 |
 |------|------|
@@ -94,7 +94,7 @@ npm run typecheck      # TypeScript 检查
 npm run build          # Web 生产构建（GitHub Pages 部署用），产物在 dist/
 npm run build:electron # 桌面版构建 + electron-builder 打包
 npm run android:sync   # 安卓：构建 Web + 同步进 android/（Capacitor）
-npm run android:apk    # 安卓：出 Debug APK（需 Android Studio/JDK 17，见 docs/android.md）
+npm run android:apk    # 安卓：出 Debug APK（需 Android Studio/JDK 17，见 docs/guides/android.md）
 npm test               # 全部单元测试（markdown / OMML / docx / PDF 管线 / Adapter / 扩展管线）
 npm run test:web:e2e   # Web E2E（真实浏览器，含 GitHub Pages 生产 base 模拟）
 npm run test:pdf:e2e   # PDF 导出 E2E（真实浏览器逐场景导出）
@@ -234,5 +234,5 @@ npm run package:extension # 打包发布 zip → artifacts/
 
 安卓特有的导出行为：Word / PDF / 批量 ZIP / 质量报告导出时弹出**系统分享面板**
 （保存到文件 = 下载，也可直接发微信 / 邮件）。完整构建与发布指南见
-[docs/android.md](docs/android.md)。
+[docs/guides/android.md](docs/guides/android.md)。
 
