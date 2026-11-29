@@ -95,6 +95,52 @@ console.log('表格修复')
   check('--- 水平线不受表格修复影响', hr.fixed.includes('\n---\n') && hr.fixes.length === 0, JSON.stringify(hr.fixes))
 }
 
+// ── 分隔行 / 表头缺列补全（GFM 要求分隔行列数与表头一致才能解析）────────────
+console.log('分隔行 / 表头缺列补全')
+{
+  // 最典型破损：AI 复制后分隔行少一列（此前分隔行"保持原样"→ 表格永远解析失败，
+  // 且粘贴与手动修复都报"没问题"，用户放心导出后才发现表格变竖线文本）
+  const sepShort = repairAiMarkdown(
+    ['| 模型 | 准确率 | F1 |', '| ---- | ------ |', '| BERT | 89.1 | 0.88 |', '| 本方法 | 92.5 | 0.91 |'].join('\n'),
+  )
+  const sepLines = sepShort.fixed.split('\n')
+  check('分隔行补齐到表头列数', sepLines[1] === '| ---- | ------ | ------ |', sepLines[1])
+  check('表体行与补齐后的列数对齐', (sepLines[2].match(/\|/g) || []).length === 4, sepLines[2])
+  check('记录分隔行修复', hasFix(sepShort, '分隔行'), JSON.stringify(sepShort.fixes))
+
+  // 反向缺列：表头少一列（此前按表头补齐表体 → 列数仍不一致，表格照样解析失败）
+  const headShort = repairAiMarkdown(['| 模型 |', '| ---- | ------ |', '| 甲 | 1 |'].join('\n'))
+  const headLines = headShort.fixed.split('\n')
+  check('表头补齐到分隔行列数', headLines[0] === '| 模型 | |', headLines[0])
+  check('表体行与分隔行对齐', (headLines[2].match(/\|/g) || []).length === 3, headLines[2])
+
+  // 已对齐的表格零误伤
+  const aligned = repairAiMarkdown(['| A | B |', '|---|---|', '| 1 | 2 |'].join('\n'))
+  check('对齐表格零改动', aligned.fixes.length === 0, JSON.stringify(aligned.fixes))
+}
+
+// ── 未闭合代码块判定（CommonMark：闭合 fence 不能带 info string）────────────
+console.log('未闭合代码块判定')
+{
+  // 此前最隐蔽的漏修：「```python 未闭合 + 后文又出现 ```mermaid」奇偶翻转误判为平衡，
+  // 导致整段（含 Mermaid 图）被吞进代码块，图表不渲染
+  const nested = repairAiMarkdown(
+    ['训练代码如下：', '```python', 'def f():', '    return 1', '图表渲染：', '```mermaid', 'graph LR; X-->Y;'].join('\n'),
+  )
+  check('fence 内的 ```mermaid 不算闭合', nested.fixed.endsWith('```') && !nested.fixed.endsWith('Y```'), nested.fixed)
+  check('恰好补一个闭合 fence', (nested.fixed.match(/^```$/gm) || []).length === 1, JSON.stringify(nested.fixes))
+  check('fence 内内容原样保留', nested.fixed.includes('```mermaid') && nested.fixed.includes('graph LR; X-->Y;'), nested.fixed)
+
+  // ~~~ 围栏内的 ``` 行不能闭合（标记须配对），闭合 fence 用与开头一致的标记
+  const tilde = repairAiMarkdown(['~~~markdown', '# 标题', '```python', 'x = 1'].join('\n'))
+  check('~~~ 内的 ``` 不翻转状态', tilde.fixed.endsWith('~~~'), tilde.fixed)
+  check('记录 ~~~ 闭合修复', hasFix(tilde, '代码块'), JSON.stringify(tilde.fixes))
+
+  // ``` 围栏内的 ~~~ 行同样只是内容
+  const backtick = repairAiMarkdown(['```md', '~~~', 'text'].join('\n'))
+  check('``` 内的 ~~~ 不翻转状态', backtick.fixed.endsWith('```'), backtick.fixed)
+}
+
 // ── 原有能力不回退 ──────────────────────────────────────────────────────────
 console.log('原有能力不回退')
 {

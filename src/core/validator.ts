@@ -4,6 +4,8 @@
  * Designed for "it should tell me there's a problem" feedback in real-time.
  */
 
+import { FENCE_CLOSED, fenceMarkOf, nextFenceState, type FenceState } from './fence'
+
 export interface ValidationWarning {
   line: number
   message: string
@@ -56,39 +58,41 @@ export function validateMarkdown(markdown: string): ValidationWarning[] {
   const lines = markdown.split('\n')
 
   // ── Unclosed fenced code blocks ─────────────────────────────────────────
-  let codeFenceCount = 0
-  for (let i = 0; i < lines.length; i++) {
-    if (/^```/.test(lines[i])) {
-      codeFenceCount++
-    }
-  }
-  if (codeFenceCount % 2 !== 0) {
-    // Find the last unclosed fence
-    let lastFenceLine = 0
+  // CommonMark 语义（fence.ts）：fence 内部带 info string 的 ``` 行只是内容，
+  // 朴素奇偶计数会把「```python 未闭合 + 后文又出现 ```mermaid」误判为平衡。
+  {
+    let fence: FenceState = FENCE_CLOSED
+    let lastOpenLine = 0
     for (let i = 0; i < lines.length; i++) {
-      if (/^```/.test(lines[i])) {
-        lastFenceLine = i
+      const t = lines[i].trimStart()
+      if (fenceMarkOf(t)) {
+        const wasOpen = fence.inFence
+        fence = nextFenceState(fence, t)
+        if (!wasOpen && fence.inFence) lastOpenLine = i + 1
       }
     }
-    warnings.push({
-      line: lastFenceLine + 1,
-      message: '代码块未闭合：检测到奇数个 ```，缺少闭合标记',
-      type: 'error',
-    })
+    if (fence.inFence) {
+      warnings.push({
+        line: lastOpenLine || lines.length,
+        message: '代码块未闭合：缺少与开头配对的闭合标记（``` 或 ~~~）',
+        type: 'error',
+      })
+    }
   }
 
   // ── Unclosed math blocks ($$) ───────────────────────────────────────────
   // Count $$ tokens (not lines): a self-closed single-line "$$x$$" has two.
   {
     let mathTokenCount = 0
-    let inFence = false
+    let fence: FenceState = FENCE_CLOSED
     let lastMathLine = 0
     for (let i = 0; i < lines.length; i++) {
-      if (lines[i].trimStart().startsWith('```')) {
-        inFence = !inFence
+      const t = lines[i].trimStart()
+      if (fenceMarkOf(t)) {
+        fence = nextFenceState(fence, t)
         continue
       }
-      if (inFence) continue
+      if (fence.inFence) continue
       const tokens = (lines[i].match(/\$\$/g) || []).length
       if (tokens > 0) {
         mathTokenCount += tokens
@@ -120,23 +124,24 @@ export function validateMarkdown(markdown: string): ValidationWarning[] {
   }
 
   // ── Unclosed inline code (single backtick) ──────────────────────────────
-  let inCodeBlock = false
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]
-    if (line.trim().startsWith('```')) {
-      inCodeBlock = !inCodeBlock
-      continue
-    }
-    
-    if (inCodeBlock) continue
+  {
+    let fence: FenceState = FENCE_CLOSED
+    for (let i = 0; i < lines.length; i++) {
+      const t = lines[i].trimStart()
+      if (fenceMarkOf(t)) {
+        fence = nextFenceState(fence, t)
+        continue
+      }
+      if (fence.inFence) continue
 
-    const backtickMatches = line.match(/`/g)
-    if (backtickMatches && backtickMatches.length % 2 !== 0) {
-      warnings.push({
-        line: i + 1,
-        message: '行内代码可能未闭合（奇数个反引号 `）',
-        type: 'warn',
-      })
+      const backtickMatches = lines[i].match(/`/g)
+      if (backtickMatches && backtickMatches.length % 2 !== 0) {
+        warnings.push({
+          line: i + 1,
+          message: '行内代码可能未闭合（奇数个反引号 `）',
+          type: 'warn',
+        })
+      }
     }
   }
 

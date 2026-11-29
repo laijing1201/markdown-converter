@@ -17,6 +17,7 @@
  */
 
 import { extractFormulas } from './mathSyntax'
+import { FENCE_CLOSED, fenceMarkOf, nextFenceState, type FenceState } from './fence'
 
 // ─── 类型 ────────────────────────────────────────────────────────────────────
 
@@ -62,16 +63,17 @@ interface LineContext {
 
 function buildLineContext(lines: string[]): LineContext[] {
   const ctx: LineContext[] = []
-  let fence = false
+  let fence: FenceState = FENCE_CLOSED
   let blockMath = false
   for (const line of lines) {
     const t = line.trimStart()
-    if (t.startsWith('```') || t.startsWith('~~~')) {
-      fence = !fence
+    if (fenceMarkOf(t)) {
+      // CommonMark 语义：fence 内部带 info string 的 ``` 行只是内容，不翻转状态
+      fence = nextFenceState(fence, t)
       ctx.push({ inFence: true, inBlockMath: false })
       continue
     }
-    const inFence = fence
+    const inFence = fence.inFence
     // 行内成对的 $$（$$x^2$$）不改变跨行状态；奇数个 $$ 才翻转
     const pairs = (line.match(/\$\$/g) || []).length
     const wasInside = blockMath

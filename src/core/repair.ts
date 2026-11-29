@@ -9,8 +9,12 @@
  *   1. $$ 公式块内部的行原样保留（合法 LaTeX 不补 $ 不补 **）；
  *   2. 行内 $ 补全只在行内出现公式特征（^、_、\frac 等）时触发，
  *      「请支付 $100」这类货币文本不动；
- *   3. 表格修复覆盖「表头+分隔行+表体」的完整形态，分隔行不切断扫描。
+ *   3. 表格修复覆盖「表头+分隔行+表体」的完整形态，分隔行不切断扫描；
+ *      分隔行/表头缺列也会补齐（GFM 要求分隔行列数与表头一致才能解析）。
+ *   4. 代码围栏用 CommonMark 语义判定（fence.ts），fence 内部内容绝不动。
  */
+
+import { FENCE_CLOSED, fenceMarkOf, nextFenceState, type FenceState } from './fence'
 
 export interface RepairFix {
   line: number
@@ -73,17 +77,18 @@ export function repairAiMarkdown(text: string): RepairResult {
   if (!text) return { fixed: text, fixes }
 
   const lines = text.split('\n')
-  let inFence = false
+  let fence: FenceState = FENCE_CLOSED
   let inBlockMath = false
   let blockMathTokens = 0
 
   for (let i = 0; i < lines.length; i++) {
     const trimmedStart = lines[i].trimStart()
-    if (trimmedStart.startsWith('```') || trimmedStart.startsWith('~~~')) {
-      inFence = !inFence
+    if (fenceMarkOf(trimmedStart)) {
+      // CommonMark 语义：fence 内部的 "```python" 行只是内容，不翻转状态
+      fence = nextFenceState(fence, trimmedStart)
       continue
     }
-    if (inFence) continue
+    if (fence.inFence) continue
 
     // $$ 块状态跟踪：奇数个定界符切换进出块（行内代码里的 $$ 不算定界符）
     const mathDelims = (removeCodeSpans(lines[i]).match(/\$\$/g) || []).length
@@ -149,8 +154,35 @@ export function repairAiMarkdown(text: string): RepairResult {
     // 有分隔行的完整表格：≥1 行表体都修；无分隔行的裸行组保持旧行为（≥2 行才视为表格）
     if ((sepIdx >= 0 && contentIdx.length >= 1) || (sepIdx < 0 && contentIdx.length >= 2)) {
       const beforeSep = sepIdx >= 0 ? contentIdx.filter((k) => k < sepIdx) : []
-      const headerLine = lines[beforeSep.length > 0 ? beforeSep[beforeSep.length - 1] : contentIdx[0]]
-      const headerCount = tableCellCount(headerLine)
+      const headerIdx = beforeSep.length > 0 ? beforeSep[beforeSep.length - 1] : contentIdx[0]
+      let headerCount = tableCellCount(lines[headerIdx])
+      const sepCount = sepIdx >= 0 ? tableCellCount(lines[sepIdx]) : 0
+      // GFM 要求分隔行列数与表头一致，任何一方缺列整张表都会解析失败，
+      // 目标列数取两者较大值，缺列的一方补齐
+      if (sepIdx >= 0) {
+        const targetCount = Math.max(headerCount, sepCount)
+        if (sepCount > 0 && sepCount < targetCount) {
+          let t = lines[sepIdx].trimEnd()
+          let cells = sepCount
+          while (cells < targetCount) {
+            t = t.replace(/\|\s*$/, '| ------ |')
+            cells++
+          }
+          lines[sepIdx] = t
+          fixes.push({ line: sepIdx + 1, message: '表格分隔行补全缺失的列' })
+        }
+        if (beforeSep.length > 0 && headerCount > 0 && headerCount < targetCount) {
+          let t = lines[headerIdx].trimEnd()
+          let cells = headerCount
+          while (cells < targetCount) {
+            t = t.replace(/\|\s*$/, '| |')
+            cells++
+          }
+          lines[headerIdx] = t
+          fixes.push({ line: headerIdx + 1, message: '表格表头补全缺失的空单元格' })
+        }
+        headerCount = targetCount
+      }
       for (const k of contentIdx) {
         let t = lines[k].trimEnd()
         let changed = false
@@ -180,10 +212,11 @@ export function repairAiMarkdown(text: string): RepairResult {
     fixes.push({ line: lines.length, message: '补全未闭合的公式块 $$ ' })
   }
 
-  // 7. 未闭合的代码块
-  if (inFence) {
-    lines.push('```')
-    fixes.push({ line: lines.length, message: '补全未闭合的代码块 ``` ' })
+  // 7. 未闭合的代码块（用与开头一致的 fence 标记闭合）
+  if (fence.inFence) {
+    const closer = fence.mark || '```'
+    lines.push(closer)
+    fixes.push({ line: lines.length, message: `补全未闭合的代码块 ${closer} ` })
   }
 
   return { fixed: lines.join('\n'), fixes }
