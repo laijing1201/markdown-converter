@@ -25,6 +25,7 @@ import {
   type TableStyle,
 } from '../templates'
 import { ensureMainFontFaces, resolveFontFamily, hasCJK, MAIN_FONT_FILES } from './fonts'
+import { nextFrame } from '../nextFrame'
 import { walkSvg } from './svg'
 import { addNotice, type DrawItem, type LayoutResult, type LayoutImage, type TextItem } from './types'
 
@@ -1513,10 +1514,7 @@ export async function runLayout(
       blockIdx++
       if (blockIdx % 6 === 0) {
         hooks.onProgress?.('measure', blockIdx, topChildren.length)
-        await new Promise<void>((r) => {
-          if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => r())
-          else r()
-        })
+        await nextFrame()
       }
       const tag = el.tagName.toLowerCase()
       if (tag === 'div' && !el.classList.contains('math-block') && !el.classList.contains('mermaid-rendered') &&

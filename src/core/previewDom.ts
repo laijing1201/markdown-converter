@@ -12,6 +12,7 @@
 
 import katex from 'katex'
 import { markdownToSafeHtml } from './markdown'
+import { nextFrame } from './nextFrame'
 import { resolveTemplateBase, type DocSettings } from './templates'
 import { createHeadingCounter, HEADING_NUM_CLASS } from './numbering'
 
@@ -393,7 +394,7 @@ export async function renderPreviewDom(container: HTMLElement, content: string, 
   balanceTableColumns(container)
 
   // 4. KaTeX + Mermaid（需要 DOM 已存在；等一帧与网页预览行为一致）
-  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+  await nextFrame()
   renderMathIn(container)
   await renderMermaidIn(container)
 }
