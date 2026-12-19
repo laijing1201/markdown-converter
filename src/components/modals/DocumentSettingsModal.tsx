@@ -306,10 +306,11 @@ export default function DocumentSettingsModal({
               onChange={(e) => onChange({ ...settings, marginPreset: e.target.value as DocSettings['marginPreset'] })}
               className={inputCls}
             >
-              <option value="narrow">窄（1.27cm）</option>
-              <option value="normal">普通（2.54cm）</option>
-              <option value="wide">宽（左右 3.81cm）</option>
-              <option value="custom">自定义</option>
+            <option value="narrow">窄（1.27cm）</option>
+            <option value="compact">适中（1.8cm，推荐）</option>
+            <option value="normal">宽裕（2.54cm）</option>
+            <option value="wide">超宽（左右 3.81cm）</option>
+            <option value="custom">自定义</option>
             </select>
           </Row>
           {settings.marginPreset === 'custom' && (

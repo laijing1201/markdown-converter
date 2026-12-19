@@ -48,12 +48,12 @@
 
 .md-preview pre {
   background: #f6f8fa;
-  border-radius: 6px;
+  border-radius: 5px;
   border: 1px solid #d0d7de;
-  padding: 0.75em 1em;
-  margin: 0.75em 0;
-  font-size: 0.9rem;
-  line-height: 1.6;
+  padding: 0.55em 0.85em;
+  margin: 0.55em 0;
+  font-size: 0.86em;
+  line-height: 1.45;
   overflow-x: auto;
   text-indent: 0;
   color: #24292f;
@@ -61,14 +61,15 @@
 
 .md-preview code {
   font-family: 'Consolas', 'SFMono-Regular', Menlo, monospace;
-  font-size: 0.9em;
-  color: #d92d20;
+  font-size: 0.86em;
+  color: #c92a2a;
   background: #fdf2f2;
-  padding: 0.2em 0.4em;
-  border-radius: 4px;
+  padding: 0.12em 0.32em;
+  border-radius: 3px;
 }
 
 .md-preview pre code {
+  font-size: 1em;
   color: inherit;
   background: transparent;
   padding: 0;
@@ -77,28 +78,28 @@
 .md-preview table {
   width: 100%;
   border-collapse: collapse;
-  margin: 0.75em 0;
-  font-size: 0.9rem;
+  margin: 0.55em 0;
+  font-size: 0.9em;
 }
 
 .md-preview th {
-  padding: 6px 10px;
+  padding: 5px 8px;
   text-align: left;
   font-weight: 600;
   color: #374151;
 }
 
 .md-preview td {
-  padding: 4px 10px;
+  padding: 4px 8px;
   text-align: left;
 }
 
 .md-preview blockquote {
-  border-left: 4px solid #d1d5db;
-  margin: 0.75em 0;
-  padding: 0.4em 1em;
-  color: #6b7280;
-  background: #f9fafb;
+  border-left: 3.5px solid #cbd5e1;
+  margin: 0.55em 0;
+  padding: 0.35em 0.85em;
+  color: #4b5563;
+  background: #f8fafc;
   font-style: italic;
   text-indent: 0;
   border-radius: 0 4px 4px 0;
@@ -107,13 +108,17 @@
 .md-preview img {
   max-width: 100%;
   display: block;
-  margin: 1em auto;
+  margin: 0.75em auto;
 }
 
 .md-preview .math-block {
   text-align: center;
-  margin: 0.75em 0;
+  margin: 0.45em 0;
   text-indent: 0;
+}
+
+.md-preview .katex-display {
+  margin: 0.35em 0 !important;
 }
 
 .md-preview .math-inline {
@@ -121,19 +126,19 @@
 }
 
 .md-preview hr {
-  margin: 1.5em 0;
+  margin: 1em 0;
   border: none;
   border-top: 1px solid #e5e7eb;
 }
 
 .md-preview ul,
 .md-preview ol {
-  padding-left: 2em;
-  margin: 0.4em 0 0.8em;
+  padding-left: 1.65em;
+  margin: 0.3em 0 0.55em;
 }
 
 .md-preview li {
-  margin-bottom: 0.2em;
+  margin-bottom: 0.15em;
   text-indent: 0;
 }
 
@@ -207,73 +212,73 @@
 /* ── 模板：学术论文（tpl-academic）────────────────────────────────────────── */
 
 .md-preview.tpl-academic h1.academic-title {
-  font-size: 29px; /* 二号 22pt */
+  font-size: 1.7em; /* 10.5pt 正文下约 18pt */
   font-weight: 700;
   text-align: center;
-  margin: 1em 0 0.7em;
+  margin: 0.6em 0 0.45em;
   padding-bottom: 0;
 }
 
 .md-preview.tpl-academic .academic-subtitle,
 .md-preview.tpl-academic .academic-subtitle-p {
   font-family: KaiTi, 'Kaiti SC', STKaiti, serif;
-  font-size: 18.7px; /* 四号 14pt */
+  font-size: 1.08em;
   text-align: center;
-  margin: 0.5em 0 1.5em;
+  margin: 0.3em 0 1em;
 }
 
 .md-preview.tpl-academic h2:not(.academic-subtitle):not(.academic-ref-title) {
-  font-size: 21.3px; /* 三号 16pt */
+  font-size: 1.22em; /* 约 13pt */
   font-weight: 700;
   text-align: center;
-  margin: 1.2em 0 0.6em;
+  margin: 1em 0 0.45em;
 }
 
 .md-preview.tpl-academic h3 {
-  font-size: 18.7px; /* 四号 14pt */
+  font-size: 1.08em; /* 约 11.5pt */
   font-weight: 700;
   text-align: left;
-  margin: 1em 0 0.5em;
+  margin: 0.8em 0 0.35em;
 }
 
 .md-preview.tpl-academic h4 {
-  font-size: 16px;
+  font-size: 1em;
   font-weight: 700;
   text-align: left;
-  margin: 0.9em 0 0.4em;
+  margin: 0.7em 0 0.3em;
 }
 
 .md-preview.tpl-academic p.academic-abstract {
   font-family: KaiTi, 'Kaiti SC', STKaiti, serif;
-  font-size: 16px;
-  line-height: 1.5;
+  font-size: 0.96em;
+  line-height: 1.45;
   text-indent: 2em;
-  margin: 0 0 1em;
+  margin: 0 0 0.75em;
 }
 
 .md-preview.tpl-academic p.academic-p,
 .md-preview.tpl-academic p:not([class]) {
   font-size: inherit;
   text-indent: var(--pd-indent, 2em);
-  margin: var(--pd-space-before, 0) 0 var(--pd-space-after, 6pt);
+  margin: var(--pd-space-before, 0) 0 var(--pd-space-after, 4pt);
 }
 
 .md-preview.tpl-academic h2.academic-ref-title {
-  font-size: 21.3px;
+  font-size: 1.22em;
   font-weight: 700;
   text-align: center;
-  margin: 1.2em 0 0.6em;
+  margin: 1em 0 0.45em;
 }
 
 .md-preview.tpl-academic p.academic-ref-item,
 .md-preview.tpl-academic ul.academic-ref-list li,
 .md-preview.tpl-academic ol.academic-ref-list li {
   font-family: SimSun, STSong, 'Songti SC', NSimSun, serif;
-  font-size: 14px; /* 五号 10.5pt */
-  line-height: 1.5;
-  text-indent: -2em;
-  padding-left: 2em;
-  margin: 0 0 0.5em;
+  font-size: 0.9em;
+  line-height: 1.45;
+  text-indent: -1.8em;
+  padding-left: 1.8em;
+  margin: 0 0 0.35em;
 }
 
 /* 学术三线表 */
@@ -308,29 +313,29 @@
 /* ── 模板：通用文档（tpl-general）─────────────────────────────────────────── */
 
 .md-preview.tpl-general h1 {
-  font-size: 21.3px; /* 三号 16pt */
-  font-weight: 700;
-  text-align: left;
-  margin: 1.1em 0 0.6em;
-}
-
-.md-preview.tpl-general h2 {
-  font-size: 18.7px; /* 四号 14pt */
-  font-weight: 700;
-  text-align: left;
-  margin: 1.1em 0 0.6em;
-}
-
-.md-preview.tpl-general h3,
-.md-preview.tpl-general h4 {
-  font-size: 16px;
+  font-size: 1.45em; /* 10.5pt 正文下约 15.2pt */
   font-weight: 700;
   text-align: left;
   margin: 0.9em 0 0.4em;
 }
 
+.md-preview.tpl-general h2 {
+  font-size: 1.24em; /* 约 13pt */
+  font-weight: 700;
+  text-align: left;
+  margin: 0.85em 0 0.35em;
+}
+
+.md-preview.tpl-general h3,
+.md-preview.tpl-general h4 {
+  font-size: 1.08em; /* 约 11.3pt */
+  font-weight: 700;
+  text-align: left;
+  margin: 0.7em 0 0.28em;
+}
+
 .md-preview.tpl-general p:not([class]) {
-  margin: var(--pd-space-before, 0) 0 var(--pd-space-after, 6pt);
+  margin: var(--pd-space-before, 0) 0 var(--pd-space-after, 4pt);
 }
 
 .md-preview.tpl-general li p {
@@ -352,28 +357,28 @@
 /* 字体与正文样式已由设置的 CSS 变量驱动 */
 
 .md-preview.tpl-report h1 {
-  font-size: 24px; /* 18pt */
+  font-size: 1.55em;
   font-weight: 700;
   color: #1f4e79;
   text-align: left;
-  margin: 1.1em 0 0.5em;
+  margin: 0.9em 0 0.4em;
 }
 
 .md-preview.tpl-report h2 {
-  font-size: 18.7px; /* 14pt */
+  font-size: 1.25em;
   font-weight: 700;
   color: #2e5e8c;
   text-align: left;
-  margin: 1em 0 0.4em;
+  margin: 0.85em 0 0.35em;
 }
 
 .md-preview.tpl-report h3,
 .md-preview.tpl-report h4 {
-  font-size: 16px;
+  font-size: 1.08em;
   font-weight: 700;
   color: #2e5e8c;
   text-align: left;
-  margin: 0.9em 0 0.4em;
+  margin: 0.7em 0 0.28em;
 }
 
 .md-preview.tpl-report p:not([class]) {
@@ -556,6 +561,53 @@
 
 .dark .md-page-sheet {
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.55), 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+/* 离屏直出 PDF 舞台：即使界面处于暗色模式，导出纸张仍强制保持白纸亮色配色 */
+.md-direct-pdf-stage,
+.dark .md-direct-pdf-stage {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: #ffffff !important;
+  color: #000000 !important;
+}
+
+.dark .md-direct-pdf-stage pre {
+  background: #f6f8fa !important;
+  border-color: #d0d7de !important;
+  color: #24292f !important;
+}
+
+.dark .md-direct-pdf-stage blockquote {
+  background: #f8fafc !important;
+  color: #4b5563 !important;
+  border-left-color: #cbd5e1 !important;
+}
+
+.dark .md-direct-pdf-stage thead {
+  border-top-color: #374151 !important;
+  border-bottom-color: #374151 !important;
+}
+
+.dark .md-direct-pdf-stage tbody {
+  border-bottom-color: #374151 !important;
+}
+
+.dark .md-direct-pdf-stage th {
+  background: #f9fafb !important;
+  color: #374151 !important;
+}
+
+.dark .md-direct-pdf-stage.tpl-report th {
+  background: #eef2f8 !important;
+  color: #1f4e79 !important;
+}
+
+.dark .md-direct-pdf-stage .hljs {
+  color: #24292f !important;
 }
 
 .a4-page .mermaid-rendered svg {

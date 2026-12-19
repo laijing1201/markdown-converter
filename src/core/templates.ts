@@ -17,7 +17,7 @@ export type Orientation = 'portrait' | 'landscape'
 export type FirstLineIndentMode = 'none' | '2chars'
 export type BodyAlign = 'left' | 'justify'
 export type HeadingNumberingMode = 'off' | '1' | '1.1' | '1.1.1'
-export type MarginPreset = 'narrow' | 'normal' | 'wide' | 'custom'
+export type MarginPreset = 'narrow' | 'compact' | 'normal' | 'wide' | 'custom'
 
 export interface TemplateConfig {
   id: TemplateId
@@ -53,24 +53,24 @@ export const TEMPLATE_CONFIGS: Record<TemplateId, TemplateConfig> = {
   general: {
     id: 'general',
     name: '通用文档',
-    description: '适合日常笔记、AI 问答整理。宋体正文、左对齐标题、首行缩进。',
+    description: '适合日常笔记、AI 问答与技术资料整理。五号正文、1.35 倍行距、现代紧凑版面。',
     academicHeuristics: false,
     bodyFontZh: 'SimSun',
     bodyFontEn: 'Times New Roman',
     headingFont: 'SimHei',
-    bodySize: 24,
-    lineSpacing: 360,
+    bodySize: 21, // 五号 10.5pt
+    lineSpacing: 324, // 1.35 倍
     spaceBeforePt: 0,
-    spaceAfterPt: 6,
-    firstLineIndent: '2chars',
+    spaceAfterPt: 4,
+    firstLineIndent: 'none',
     bodyAlign: 'justify',
     paper: 'a4',
     orientation: 'portrait',
-    margin: 'normal',
-    h1Size: 32,
-    h2Size: 28,
-    h3Size: 24,
-    h4Size: 24,
+    margin: 'compact',
+    h1Size: 30, // 15pt
+    h2Size: 26, // 13pt
+    h3Size: 22, // 11pt
+    h4Size: 21,
     h1Color: '000000',
     h2Color: '000000',
     tableStyle: 'grid',
@@ -78,24 +78,24 @@ export const TEMPLATE_CONFIGS: Record<TemplateId, TemplateConfig> = {
   academic: {
     id: 'academic',
     name: '学术论文',
-    description: '标准论文排版：居中大标题、摘要/关键词/参考文献自动识别、三线表。',
+    description: '标准论文排版：五号正文、居中大标题、摘要/关键词/参考文献自动识别、三线表。',
     academicHeuristics: true,
     bodyFontZh: 'SimSun',
     bodyFontEn: 'Times New Roman',
     headingFont: 'SimHei',
-    bodySize: 24,
-    lineSpacing: 360,
+    bodySize: 21, // 五号 10.5pt
+    lineSpacing: 336, // 1.4 倍
     spaceBeforePt: 0,
-    spaceAfterPt: 6,
+    spaceAfterPt: 4,
     firstLineIndent: '2chars',
     bodyAlign: 'justify',
     paper: 'a4',
     orientation: 'portrait',
-    margin: 'normal',
-    h1Size: 44, // 二号 22pt（作为论文题目）
-    h2Size: 32, // 三号 16pt
-    h3Size: 28, // 四号 14pt
-    h4Size: 24,
+    margin: 'compact',
+    h1Size: 36, // 18pt（论文题目）
+    h2Size: 26, // 13pt
+    h3Size: 23, // 11.5pt
+    h4Size: 21,
     h1Color: '000000',
     h2Color: '000000',
     tableStyle: 'threeline',
@@ -108,19 +108,19 @@ export const TEMPLATE_CONFIGS: Record<TemplateId, TemplateConfig> = {
     bodyFontZh: 'Microsoft YaHei',
     bodyFontEn: 'Calibri',
     headingFont: 'Microsoft YaHei',
-    bodySize: 22, // 11pt
+    bodySize: 20, // 10pt
     lineSpacing: 300, // 1.25 倍
     spaceBeforePt: 0,
-    spaceAfterPt: 6,
+    spaceAfterPt: 4,
     firstLineIndent: 'none',
     bodyAlign: 'left',
     paper: 'a4',
     orientation: 'portrait',
-    margin: 'normal',
-    h1Size: 36, // 18pt
-    h2Size: 28,
-    h3Size: 24,
-    h4Size: 22,
+    margin: 'compact',
+    h1Size: 32, // 16pt
+    h2Size: 26,
+    h3Size: 22,
+    h4Size: 20,
     h1Color: '1F4E79',
     h2Color: '2E5E8C',
     tableStyle: 'shaded',
@@ -176,6 +176,55 @@ export interface DocSettings {
 
 export const SETTINGS_SCHEMA_VERSION = 3
 export const SETTINGS_KEY = 'markdoc.settings.v3'
+const TYPOGRAPHY_MIGRATION_KEY = 'markdoc.typographyMigrated.v4'
+
+/** 排版密度预设：预览区一键切换字号、行距与页边距 */
+export type LayoutDensity = 'compact' | 'standard' | 'comfortable'
+
+export const LAYOUT_DENSITY_PRESETS: Record<
+  LayoutDensity,
+  { label: string; bodySize: number; lineSpacing: number; spaceAfterPt: number; marginPreset: MarginPreset }
+> = {
+  compact: {
+    label: '紧凑',
+    bodySize: 19, // 9.5pt：一页高容量，适合考前复习/代码速查
+    lineSpacing: 288, // 1.2 倍
+    spaceAfterPt: 3,
+    marginPreset: 'narrow', // 12.7mm
+  },
+  standard: {
+    label: '标准',
+    bodySize: 21, // 10.5pt：现代文档/论文黄金比例
+    lineSpacing: 324, // 1.35 倍
+    spaceAfterPt: 4,
+    marginPreset: 'compact', // 18mm
+  },
+  comfortable: {
+    label: '宽松',
+    bodySize: 24, // 12pt：传统公文大字号
+    lineSpacing: 360, // 1.5 倍
+    spaceAfterPt: 6,
+    marginPreset: 'normal', // 25.4mm
+  },
+}
+
+export function detectLayoutDensity(s: DocSettings): LayoutDensity {
+  if (s.bodySize <= 19 || (s.bodySize <= 20 && s.marginPreset === 'narrow')) return 'compact'
+  if (s.bodySize >= 24 && s.marginPreset === 'normal') return 'comfortable'
+  if (s.bodySize >= 24) return 'comfortable'
+  return 'standard'
+}
+
+export function applyLayoutDensity(s: DocSettings, density: LayoutDensity): DocSettings {
+  const p = LAYOUT_DENSITY_PRESETS[density]
+  return {
+    ...s,
+    bodySize: p.bodySize,
+    lineSpacing: p.lineSpacing,
+    spaceAfterPt: p.spaceAfterPt,
+    marginPreset: p.marginPreset,
+  }
+}
 
 /** 用户显式设置过、切换模板时必须保留的偏好字段 */
 export type PreservedSettings = Pick<
@@ -247,7 +296,7 @@ export function normalizeDocSettings(raw: unknown): DocSettings {
     spaceAfterPt: asNumber(r.spaceAfterPt, base.spaceAfterPt, 0, 48),
     firstLineIndent: asEnum(r.firstLineIndent, ['none', '2chars'] as const, base.firstLineIndent),
     bodyAlign: asEnum(r.bodyAlign, ['left', 'justify'] as const, base.bodyAlign),
-    marginPreset: asEnum(r.marginPreset, ['narrow', 'normal', 'wide', 'custom'] as const, base.marginPreset),
+    marginPreset: asEnum(r.marginPreset, ['narrow', 'compact', 'normal', 'wide', 'custom'] as const, base.marginPreset),
     marginCustom: {
       top: asNumber(marginCustom.top, 25.4, 5, 60),
       right: asNumber(marginCustom.right, 25.4, 5, 60),
@@ -267,7 +316,31 @@ export function normalizeDocSettings(raw: unknown): DocSettings {
 export function loadDocSettings(): DocSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY)
-    if (raw) return normalizeDocSettings(JSON.parse(raw))
+    if (raw) {
+      const parsed = normalizeDocSettings(JSON.parse(raw))
+      // 一次性平滑迁移：若老用户仍停留在旧版默认大字号（12pt + 2.54cm 宽边距），
+      // 自动升级为更合理的新版标准排版（保留用户选择的模板与页眉/页脚等自定义项）
+      try {
+        if (!localStorage.getItem(TYPOGRAPHY_MIGRATION_KEY)) {
+          localStorage.setItem(TYPOGRAPHY_MIGRATION_KEY, '1')
+          if (parsed.bodySize === 24 && parsed.lineSpacing === 360 && parsed.marginPreset === 'normal') {
+            const baseId: TemplateId = parsed.template in TEMPLATE_CONFIGS ? (parsed.template as TemplateId) : 'general'
+            const tpl = TEMPLATE_CONFIGS[baseId]
+            const migrated: DocSettings = {
+              ...parsed,
+              bodySize: tpl.bodySize,
+              lineSpacing: tpl.lineSpacing,
+              spaceAfterPt: tpl.spaceAfterPt,
+              firstLineIndent: tpl.firstLineIndent,
+              marginPreset: tpl.margin,
+            }
+            saveDocSettings(migrated)
+            return migrated
+          }
+        }
+      } catch { /* ignore */ }
+      return parsed
+    }
   } catch { /* fallthrough to legacy */ }
   try {
     const legacy = localStorage.getItem('markdoc.settings.v2')
@@ -424,6 +497,7 @@ export const PAGE_SIZE_PX: Record<PaperSize, { width: number; height: number }> 
 
 export const MARGIN_PRESETS_TWIPS: Record<Exclude<MarginPreset, 'custom'>, MarginMm> = {
   narrow: { top: 720, right: 720, bottom: 720, left: 720 },
+  compact: { top: 1020, right: 1020, bottom: 1020, left: 1020 }, // 18mm 黄金紧凑边距
   normal: { top: 1440, right: 1440, bottom: 1440, left: 1440 },
   wide: { top: 1440, right: 2160, bottom: 1440, left: 2160 },
 }
@@ -472,7 +546,9 @@ export const LINE_SPACING_PRESETS: Array<{ value: number; label: string }> = [
 ]
 
 export const BODY_SIZE_OPTIONS: Array<{ value: number; label: string }> = [
-  { value: 21, label: '五号（10.5pt）' },
+  { value: 19, label: '紧凑（9.5pt）' },
+  { value: 20, label: '10pt' },
+  { value: 21, label: '标准五号（10.5pt）' },
   { value: 24, label: '小四（12pt）' },
   { value: 28, label: '四号（14pt）' },
   { value: 32, label: '三号（16pt）' },

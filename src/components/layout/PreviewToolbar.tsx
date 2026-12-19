@@ -1,10 +1,16 @@
-import type { TemplateId } from '../../core/templates'
-import { TEMPLATE_CONFIGS, TEMPLATE_ORDER } from '../../core/templates'
+import {
+  TEMPLATE_CONFIGS,
+  TEMPLATE_ORDER,
+  type LayoutDensity,
+  type TemplateId,
+} from '../../core/templates'
 import { ExpandPreviewIcon, FileDownIcon, PagesIcon, SplitViewIcon } from './icons'
 
 interface PreviewToolbarProps {
   templateId: string
   onTemplateChange: (id: TemplateId) => void
+  density: LayoutDensity
+  onDensityChange: (density: LayoutDensity) => void
   pageCount: number | null
   a4Mode: boolean
   onToggleA4Mode: () => void
@@ -14,23 +20,31 @@ interface PreviewToolbarProps {
   onZoomChange: (next: number) => void
   busy: boolean
   onExportPdf: () => void
+  onExportPdfVector: () => void
   onExportWord: () => void
   isLatexLivePreview?: boolean
 }
 
 const ZOOM_STEPS = [0.75, 0.85, 1, 1.15, 1.25]
+const DENSITY_OPTIONS: Array<{ id: LayoutDensity; label: string; tip: string }> = [
+  { id: 'compact', label: '紧凑', tip: '9.5pt 字号 + 窄边距，一页容纳更多内容（适合复习提纲/代码速查）' },
+  { id: 'standard', label: '标准', tip: '10.5pt 五号正文 + 1.8cm 边距，阅读与容量平衡（推荐）' },
+  { id: 'comfortable', label: '宽松', tip: '12pt 小四正文 + 2.54cm 边距，传统大字号公文风格' },
+]
 
 /**
  * 右侧最终排版预览区顶部操作栏：
- *   - 模板即点即换（通用 / 学术 / 商务）
+ *   - 模板即点即换（通用 / 学术 / 商务）+ 一键版面密度（紧凑 / 标准 / 宽松）
  *   - 实时精确页数徽标
  *   - 分页视图 / 流式视图切换
  *   - 专注预览模式（一键收起左侧编辑区）+ 缩放控制
- *   - 醒目的主操作「导出 PDF」按钮（无需再通过右键打印导出）
+ *   - 醒目的主操作「导出 PDF」按钮（零弹窗直接下载 .pdf）+ 可选「矢量打印」次级入口
  */
 export default function PreviewToolbar({
   templateId,
   onTemplateChange,
+  density,
+  onDensityChange,
   pageCount,
   a4Mode,
   onToggleA4Mode,
@@ -40,6 +54,7 @@ export default function PreviewToolbar({
   onZoomChange,
   busy,
   onExportPdf,
+  onExportPdfVector,
   onExportWord,
   isLatexLivePreview,
 }: PreviewToolbarProps) {
@@ -78,6 +93,29 @@ export default function PreviewToolbar({
             <option value={activeBase}>自定义模板</option>
           )}
         </select>
+
+        <div
+          className="inline-flex rounded-md overflow-hidden border border-gray-200 dark:border-gray-600 text-[11px]"
+          role="group"
+          aria-label="版面密度"
+        >
+          {DENSITY_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              data-testid={`density-${opt.id}`}
+              onClick={() => onDensityChange(opt.id)}
+              title={opt.tip}
+              className={`px-2 py-0.5 transition-colors ${
+                density === opt.id
+                  ? 'bg-blue-50 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 font-semibold'
+                  : 'bg-white dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
 
         {pageCount !== null && (
           <span
@@ -184,11 +222,22 @@ export default function PreviewToolbar({
 
         <button
           type="button"
+          data-testid="preview-export-pdf-vector"
+          onClick={onExportPdfVector}
+          disabled={busy}
+          className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-md border border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors disabled:opacity-50"
+          title="可选：调用浏览器矢量打印引擎生成可选中文字的 PDF（会弹出打印确认窗）"
+        >
+          矢量打印
+        </button>
+
+        <button
+          type="button"
           data-testid="preview-export-pdf"
           onClick={onExportPdf}
           disabled={busy}
           className="inline-flex items-center gap-1.5 px-3 py-1 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white text-xs font-semibold rounded-md shadow-sm transition-all disabled:opacity-50"
-          title="一键按当前预览样式生成并导出矢量 PDF（所见即所得）"
+          title="直接按当前预览样式生成并下载高清 PDF（不弹打印窗口）"
         >
           <FileDownIcon className="h-3.5 w-3.5" />
           <span>{busy ? '导出中…' : '导出 PDF'}</span>

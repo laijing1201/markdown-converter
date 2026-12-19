@@ -76,8 +76,11 @@ import {
   loadCustomTemplates,
   getTemplateLabel,
   seedSettingsFromTemplate,
+  applyLayoutDensity,
+  detectLayoutDensity,
   type DocSettings,
   type CustomTemplate,
+  type LayoutDensity,
   type TemplateId,
 } from './core/templates'
 import { platform, capabilities, isCapacitorNative } from './platform'
@@ -449,6 +452,11 @@ export default function App() {
     setSettings(seedSettingsFromTemplate(id, settings))
   }, [settings])
 
+  /** 预览区一键版面密度切换（紧凑 / 标准 / 宽松） */
+  const handleDensityChange = useCallback((density: LayoutDensity) => {
+    setSettings((prev) => applyLayoutDensity(prev, density))
+  }, [])
+
   /** 桌面版：原生对话框打开本地 Markdown / LaTeX；Web 回退到文件选择 input */
   const handleOpenLocalFile = useCallback(async () => {
     if (capabilities.openLocalFile) {
@@ -663,14 +671,15 @@ export default function App() {
     setBusy(true)
     const startedAt = Date.now()
     exportCancelRef.current = false
-    setExportProgress({ pct: 10, label: '正在整理分页与打印样式…' })
+    setExportProgress({ pct: 8, label: '正在整理分页与排版样式…' })
     try {
       const name = buildExportFilename(markdownContent, settings.documentTitle)
-      const { exportPdfViaPrint } = await import('./core/pdf/printExport')
-      const result = await exportPdfViaPrint({
+      const { exportPdfDirectDownload } = await import('./core/pdf/printExport')
+      const result = await exportPdfDirectDownload({
         semanticHtml,
         settings,
         filename: name,
+        checkCancel: () => exportCancelRef.current,
         onProgress: (pct, label) => setExportProgress({ pct, label }),
       })
       lastExportRef.current = 'ok'
@@ -682,19 +691,13 @@ export default function App() {
         durationMs: result.durationMs, pages,
         warnings: [...(result.notices?.length ? ['渲染提示: ' + result.notices[0]] : []), ...sourceWarnings(markdownContent)],
       })
-      if (result.method === 'web-print') {
-        showToast(
-          '🖨️',
-          `已打开 PDF 打印预览（共 ${pages} 页）`,
-          ['目标打印机选择「另存为 PDF」，点击保存即可获得与预览完全一致的矢量 PDF'],
-        )
-      } else if (result.notices[0] === '已取消保存') {
-        showToast('ℹ️', '已取消 PDF 导出')
+      if (result.notices[0] === '已取消导出' || result.notices[0] === '已取消保存') {
+        showToast('ℹ️', result.notices[0])
       } else {
         showToast(
           '✅',
-          `PDF 导出成功（${pages} 页 · ${secs}s）`,
-          result.notices.length > 0 ? result.notices.slice(0, 4) : undefined,
+          `PDF 已直接保存（${pages} 页 · ${secs}s）`,
+          result.notices.length > 0 ? result.notices.slice(0, 4) : ['与右侧分页预览 100% 一致，已直接下载到本地'],
         )
       }
     } catch (err) {
@@ -712,6 +715,58 @@ export default function App() {
       setExportProgress(null)
     }
   }, [markdownContent, settings, showToast])
+
+  /** 可选次级入口：调用浏览器原生矢量打印通道（适合需要文字可选中或直连打印机的场景） */
+  const doExportPdfVector = useCallback(async () => {
+    const previewEl = document.getElementById(previewId)
+    const semanticHtml = semanticHtmlRef.current || previewEl?.innerHTML || ''
+    if (!semanticHtml || !markdownContent.trim()) return
+    setBusy(true)
+    const startedAt = Date.now()
+    setExportProgress({ pct: 15, label: '正在准备矢量打印文档…' })
+    try {
+      const name = buildExportFilename(markdownContent, settings.documentTitle)
+      const { exportPdfViaVectorPrint } = await import('./core/pdf/printExport')
+      const result = await exportPdfViaVectorPrint({
+        semanticHtml,
+        settings,
+        filename: name,
+        onProgress: (pct, label) => setExportProgress({ pct, label }),
+      })
+      lastExportRef.current = 'ok'
+      const pages = result.pages
+      if (result.method === 'web-print') {
+        showToast(
+          '🖨️',
+          `已打开矢量打印保存（共 ${pages} 页）`,
+          ['目标打印机选择「另存为 PDF」，点击保存即可获得可选中文字的矢量 PDF'],
+        )
+      } else if (result.notices[0] === '已取消保存') {
+        showToast('ℹ️', '已取消 PDF 导出')
+      } else {
+        const secs = (result.durationMs / 1000).toFixed(1)
+        showToast('✅', `PDF 导出成功（${pages} 页 · ${secs}s）`)
+      }
+    } catch (err) {
+      lastExportRef.current = 'fail'
+      console.error('Vector PDF print failed:', err)
+      const details = err instanceof Error ? err.message : String(err)
+      showToast('⚠️', `矢量打印失败：${details}`, undefined, details)
+    } finally {
+      setBusy(false)
+      setExportProgress(null)
+    }
+  }, [markdownContent, settings, showToast])
+
+  const handleExportPdfVector = useCallback(() => {
+    const previewEl = document.getElementById(previewId)
+    const semanticHtml = semanticHtmlRef.current || previewEl?.innerHTML || ''
+    if (!semanticHtml || !markdownContent.trim()) {
+      showToast('💡', '请先在左侧输入或粘贴内容')
+      return
+    }
+    void doExportPdfVector()
+  }, [markdownContent, doExportPdfVector, showToast])
 
   /**
    * 导出统一入口（配额执法点）：preflight 通过后、真正导出前向服务端申请票据。
@@ -1348,6 +1403,8 @@ export default function App() {
           <PreviewToolbar
             templateId={settings.template}
             onTemplateChange={handleTemplateChange}
+            density={detectLayoutDensity(settings)}
+            onDensityChange={handleDensityChange}
             pageCount={previewPageCount}
             a4Mode={a4Mode}
             onToggleA4Mode={() => setA4Mode((v) => !v)}
@@ -1357,6 +1414,7 @@ export default function App() {
             onZoomChange={setPreviewZoom}
             busy={busy}
             onExportPdf={handleExportPdf}
+            onExportPdfVector={handleExportPdfVector}
             onExportWord={handleExportWord}
             isLatexLivePreview={latexLivePreview.active}
           />
