@@ -268,33 +268,84 @@ function splitParagraphByMeasuredLines(
   return [firstClone, secondClone]
 }
 
-/** 按行拆分超长代码块（<pre>），确保每页代码块边框与底色完整闭合 */
-function splitPreBlock(pre: HTMLElement, firstMaxHeight: number, fullPageHeight: number): HTMLElement[] {
+/**
+ * 按真实渲染高度拆分超长代码块（<pre>，兼容 pre-wrap 自动折行），
+ * 返回每个分片及其在测量宿主内的真实占位高度，确保零滚动条、零底行裁切。
+ */
+function splitPreBlock(
+  pre: HTMLElement,
+  firstMaxHeight: number,
+  fullPageHeight: number,
+  measureHost?: HTMLElement,
+): Array<{ element: HTMLElement; height: number }> {
   const code = pre.querySelector('code') ?? pre
   const cs = getComputedStyle(pre)
-  const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0)
+  const mt = parseFloat(cs.marginTop) || 0
+  const mb = parseFloat(cs.marginBottom) || 0
+  const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0) + 8
   const lh = getLineHeightPx(code)
   const lines = (code.textContent || '').split('\n')
-  if (lines.length <= 2) return [pre]
+  if (lines.length <= 2) {
+    return [{ element: pre, height: Math.max(0, pre.getBoundingClientRect().height) + mt + mb }]
+  }
 
-  const chunks: HTMLElement[] = []
+  // 优先在真实测量宿主内逐行累加实测（完美处理长行折行后的真实高度）
+  if (measureHost && typeof window !== 'undefined') {
+    const probe = pre.cloneNode(false) as HTMLElement
+    const probeCode = code.cloneNode(false) as HTMLElement
+    probe.style.margin = '0'
+    probe.appendChild(probeCode)
+    measureHost.appendChild(probe)
+    try {
+      const chunks: Array<{ element: HTMLElement; height: number }> = []
+      let start = 0
+      let isFirst = true
+      while (start < lines.length) {
+        const budget = Math.max(lh * 2, (isFirst ? firstMaxHeight : fullPageHeight) - padY)
+        let end = start + 1
+        let chunkBoxH = 0
+        while (end < lines.length) {
+          probeCode.textContent = lines.slice(start, end + 1).join('\n')
+          const h = probe.getBoundingClientRect().height
+          if (h > budget && end > start + 1) break
+          chunkBoxH = h
+          end++
+        }
+        if (chunkBoxH <= 0) {
+          probeCode.textContent = lines.slice(start, end).join('\n')
+          chunkBoxH = probe.getBoundingClientRect().height
+        }
+        const chunkPre = pre.cloneNode(false) as HTMLElement
+        const chunkCode = code.cloneNode(false) as HTMLElement
+        chunkCode.textContent = lines.slice(start, end).join('\n')
+        chunkPre.appendChild(chunkCode)
+        chunks.push({ element: chunkPre, height: chunkBoxH + mt + mb })
+        start = end
+        isFirst = false
+      }
+      return chunks.length > 0 ? chunks : [{ element: pre, height: Math.max(0, pre.getBoundingClientRect().height) + mt + mb }]
+    } finally {
+      probe.remove()
+    }
+  }
+
+  // jsdom 无布局兜底：按行高估算拆分
+  const chunks: Array<{ element: HTMLElement; height: number }> = []
   let idx = 0
   let isFirst = true
-
   while (idx < lines.length) {
-    const budget = Math.max(lh * 2, (isFirst ? firstMaxHeight : fullPageHeight) - padY - 6)
+    const budget = Math.max(lh * 2, (isFirst ? firstMaxHeight : fullPageHeight) - padY)
     const maxLines = Math.max(2, Math.floor(budget / lh))
     const slice = lines.slice(idx, idx + maxLines)
     const chunkPre = pre.cloneNode(false) as HTMLElement
     const chunkCode = code.cloneNode(false) as HTMLElement
     chunkCode.textContent = slice.join('\n')
     chunkPre.appendChild(chunkCode)
-    chunks.push(chunkPre)
+    chunks.push({ element: chunkPre, height: maxLines * lh + padY + mt + mb })
     idx += maxLines
     isFirst = false
   }
-
-  return chunks.length > 0 ? chunks : [pre]
+  return chunks.length > 0 ? chunks : [{ element: pre, height: Math.max(0, pre.getBoundingClientRect().height) + mt + mb }]
 }
 
 /** 估算下一个块的最小起始高度（供标题 keep-with-next 使用） */
@@ -694,9 +745,19 @@ export async function paginateSemanticHtml(
         continue
       }
 
-      // 8. 超长代码块按行拆分
+      // 8. 超长代码块按行拆分（短/中等代码块若能完整放进下一页则尽量不拆断，保留完整语法高亮）
       if (node.tagName.toLowerCase() === 'pre') {
         const preH = measureOuterHeight(node)
+        if (usedH + preH <= usableH) {
+          current.push(node)
+          usedH += preH
+          qIdx++
+          continue
+        }
+        // 整块代码不超过单页高度，且当前页剩余空间放不下一半以上 → 整体挪到下一页，避免无谓腰斩代码
+        if (current.length > 0 && preH <= usableH && usableH - usedH < Math.min(preH * 0.6, getLineHeightPx(node) * 6)) {
+          pushToNextPage()
+        }
         if (usedH + preH <= usableH) {
           current.push(node)
           usedH += preH
@@ -707,11 +768,11 @@ export async function paginateSemanticHtml(
           pushToNextPage()
         }
         const remaining = current.length > 0 ? usableH - usedH : usableH
-        const pieces = splitPreBlock(node, remaining, usableH)
+        const pieces = splitPreBlock(node, remaining, usableH, host)
         for (let p = 0; p < pieces.length; p++) {
           if (p > 0) pushToNextPage()
-          current.push(pieces[p])
-          usedH += measureOuterHeight(pieces[p])
+          current.push(pieces[p].element)
+          usedH += pieces[p].height
         }
         qIdx++
         continue

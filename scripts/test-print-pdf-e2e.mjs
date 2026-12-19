@@ -129,11 +129,21 @@ $$\\frac{dz}{dx} = \\frac{dz}{dy}\\frac{dy}{dx} = 3y^2 \\cdot 2x = 6x^5$$
 代码模板：
 
 \`\`\`python
+import torch
+
 x = torch.tensor(2.0, requires_grad=True)
 y = x ** 2
 z = y ** 3
+
+# 求 dz/dx
 z.backward()
-print(x.grad)  # 6 * 2^5 = 192.0
+print(x.grad)  # 6*2^5 = 6*32 = 192
+
+# 若再求 dy/dx，必须先清零，否则梯度累加
+x.grad.data.zero_()
+y = x ** 2
+y.backward()
+print(x.grad)
 \`\`\`
 
 ### 3. 梯度清零与累计陷阱
@@ -335,6 +345,37 @@ try {
     if (c2 && compactPages >= 2) await c2.screenshot({ path: join(OUT, '03-direct-pdf-page2.png') })
     await renderPage.close()
   }
+
+  // 验证直出 PDF 舞台内代码块零滚动条/零裁切、无序列表圆点显式渲染、加粗字体清晰
+  const directCssCheck = await page.evaluate(() => {
+    const probe = document.createElement('div')
+    probe.className = 'md-preview md-direct-pdf-stage tpl-general'
+    probe.innerHTML = '<pre><code>line1\nline2</code></pre><ul><li>列表项一</li></ul><p><strong>加粗关键词</strong></p>'
+    document.body.appendChild(probe)
+    const pre = probe.querySelector('pre')
+    const ul = probe.querySelector('ul')
+    const li = probe.querySelector('li')
+    const strong = probe.querySelector('strong')
+    const res = {
+      preOverflow: getComputedStyle(pre).overflow,
+      preWhiteSpace: getComputedStyle(pre).whiteSpace,
+      preScrollClipped: pre.scrollHeight > pre.clientHeight + 2,
+      ulListStyle: getComputedStyle(ul).listStyleType,
+      liBulletContent: getComputedStyle(li, '::before').content,
+      strongFont: getComputedStyle(strong).fontFamily,
+    }
+    probe.remove()
+    return res
+  })
+  check(
+    '直出 PDF 代码块零滚动条/自动换行不裁切 + 无序列表圆点恢复 + 粗体清晰',
+    directCssCheck.preOverflow === 'visible' &&
+      directCssCheck.preWhiteSpace === 'pre-wrap' &&
+      !directCssCheck.preScrollClipped &&
+      directCssCheck.liBulletContent.includes('•') &&
+      /SimHei|Microsoft YaHei/i.test(directCssCheck.strongFont),
+    JSON.stringify(directCssCheck),
+  )
 
   // ── 3. LaTeX 学术论文：实时排版 + 分页 + 可选矢量打印 + Word 导出 ──
   await page.evaluate((tex) => {

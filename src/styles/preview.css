@@ -575,6 +575,72 @@
   color: #000000 !important;
 }
 
+/* 彻底禁止 PDF 舞台与矢量打印文档中出现任何滚动条或代码裁切 */
+.md-direct-pdf-stage,
+.md-direct-pdf-stage *,
+.md-print-document,
+.md-print-document * {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+
+.md-direct-pdf-stage *::-webkit-scrollbar,
+.md-print-document *::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+.md-direct-pdf-stage pre,
+.md-print-document pre,
+.md-preview.md-measure-host pre {
+  white-space: pre-wrap !important;
+  word-break: break-word !important;
+  overflow: visible !important;
+  overflow-x: visible !important;
+  overflow-y: visible !important;
+  height: auto !important;
+  max-height: none !important;
+}
+
+/* SVG foreignObject 渲染不会画 Chromium 原生 ul ::marker：直出 PDF 时用 ::before 显式绘制清晰圆点 */
+.md-direct-pdf-stage ul:not(.task-list):not(.academic-ref-list) {
+  list-style: none !important;
+  padding-left: 1.35em !important;
+}
+
+.md-direct-pdf-stage ul:not(.task-list):not(.academic-ref-list) > li {
+  position: relative;
+  padding-left: 1.05em;
+  list-style: none !important;
+}
+
+.md-direct-pdf-stage ul:not(.task-list):not(.academic-ref-list) > li::before {
+  content: '•';
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: #374151;
+  font-weight: 700;
+  font-family: system-ui, -apple-system, sans-serif;
+}
+
+.md-direct-pdf-stage ul:not(.task-list):not(.academic-ref-list) ul:not(.task-list) > li::before {
+  content: '◦';
+}
+
+/* Windows SimSun 在 SVG foreignObject 中无真粗体，加粗关键词改用黑体/雅黑粗体确保清晰醒目 */
+.md-direct-pdf-stage strong,
+.md-direct-pdf-stage b {
+  font-family: var(--pd-heading-font, SimHei, 'Microsoft YaHei', 'PingFang SC', sans-serif);
+  font-weight: 700;
+}
+
+.md-direct-pdf-stage pre strong,
+.md-direct-pdf-stage pre b {
+  font-family: inherit;
+}
+
 .dark .md-direct-pdf-stage pre {
   background: #f6f8fa !important;
   border-color: #d0d7de !important;
