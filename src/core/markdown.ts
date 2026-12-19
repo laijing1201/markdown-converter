@@ -1,4 +1,5 @@
 import { marked } from 'marked'
+import { FENCE_CLOSED, fenceMarkOf, nextFenceState, type FenceState } from './fence'
 import { markedHighlight } from 'marked-highlight'
 // 只打包常见语言（~37 种，覆盖 Markdown 场景的绝大多数）：
 // 全量 highlight.js 约 1MB 且 95% 的语言永远用不到；未收录语言走
@@ -331,14 +332,51 @@ export function restoreBlockExtensions(html: string): string {
  * Convert a raw markdown string to a safe, render-ready HTML string.
  *
  * Pipeline:
- *   raw MD  →  block extensions (pagebreak/caption/PDF页标记)  →  extract math placeholders
- *   →  un-escape 转义加粗  →  CJK emphasis repair  →  marked (with highlight.js)
- *   →  hoist 段内 HTML 表格  →  restore math  →  restore block extensions
- *   →  strip ZWSP  →  DOMPurify  →  output
+ *   raw MD  →  protect code fences（围栏内 $ 与 \*\* 不被公式/强调引擎误伤）
+ *   →  block extensions (pagebreak/caption/PDF页标记)  →  extract math placeholders
+ *   →  un-escape 转义加粗  →  CJK emphasis repair  →  restore code fences
+ *   →  marked (with highlight.js)  →  hoist 段内 HTML 表格  →  restore math
+ *   →  restore block extensions  →  strip ZWSP  →  DOMPurify  →  output
+ *
+ * 每次调用使用独立局部状态，并发渲染（预览 + 打印 iframe + Word 导出）互不串扰。
  */
 export function markdownToSafeHtml(markdown: string): string {
+  // Step 0 – 保护 CommonMark 代码围栏（``` / ~~~），避免围栏内的 $ / \*\* 被公式与强调正则改写
+  const fencedBlocks: string[] = []
+  const fenceLines = markdown.split('\n')
+  let fenceState: FenceState = FENCE_CLOSED
+  let currentFence: string[] = []
+  const protectedLines: string[] = []
+  for (const line of fenceLines) {
+    const trimmed = line.trimStart()
+    const wasIn = fenceState.inFence
+    if (!wasIn && fenceMarkOf(trimmed)) {
+      fenceState = nextFenceState(fenceState, trimmed)
+      currentFence = [line]
+      continue
+    }
+    if (wasIn) {
+      currentFence.push(line)
+      fenceState = nextFenceState(fenceState, trimmed)
+      if (!fenceState.inFence) {
+        const token = `%%CODEFENCE_${fencedBlocks.length}%%`
+        fencedBlocks.push(currentFence.join('\n'))
+        protectedLines.push(token)
+        currentFence = []
+      }
+      continue
+    }
+    protectedLines.push(line)
+  }
+  if (currentFence.length > 0) {
+    const token = `%%CODEFENCE_${fencedBlocks.length}%%`
+    fencedBlocks.push(currentFence.join('\n'))
+    protectedLines.push(token)
+  }
+  const withProtectedFences = protectedLines.join('\n')
+
   // Step 1 – pagebreak / caption / PDF 分页标记 预处理
-  const withExtensions = extractBlockExtensions(markdown)
+  const withExtensions = extractBlockExtensions(withProtectedFences)
 
   // Step 2 – protect LaTeX
   const withPlaceholders = extractMathPlaceholders(withExtensions)
@@ -349,8 +387,14 @@ export function markdownToSafeHtml(markdown: string): string {
   // Step 2.5 – CJK 邻接的 **强调** 修正（零宽空格在 Step 7 剥除）
   const withEmphasisFix = repairCjkEmphasis(withUnescapedEmphasis)
 
+  // Step 2.8 – 还原受保护的代码围栏再交给 marked 解析（此时公式与块扩展已转为 %%MATH_*%% / %%CAPTION_*%%）
+  const withRestoredFences = withEmphasisFix.replace(
+    /%%CODEFENCE_(\d+)%%/g,
+    (m, id: string) => fencedBlocks[Number(id)] ?? m,
+  )
+
   // Step 3 – marked parse (handles code blocks, tables, etc.)
-  const rawHtml = marked.parse(withEmphasisFix) as string
+  const rawHtml = marked.parse(withRestoredFences) as string
 
   // Step 3.5 – 段内 HTML 表格片段还原为真表格
   const htmlHoisted = hoistEmbeddedHtmlTables(rawHtml)

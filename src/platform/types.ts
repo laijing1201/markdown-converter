@@ -12,4 +12,11 @@ export interface PlatformAdapter {
   openMarkdownFile(): Promise<{ name: string; content: string } | null>
   /** 保存 Markdown 文本；平台不支持时返回 null */
   saveMarkdownFile(filename: string, content: string): Promise<'saved' | 'cancelled' | null>
+  /** 原生打印矢量 PDF（Electron 桌面端直出，Web 端走隐藏 iframe 打印通道） */
+  printToPdf?(payload: {
+    html: string
+    defaultName: string
+    paper?: 'a4' | 'letter'
+    orientation?: 'portrait' | 'landscape'
+  }): Promise<'saved' | 'cancelled'>
 }

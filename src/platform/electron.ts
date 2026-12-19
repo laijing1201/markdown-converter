@@ -64,4 +64,10 @@ export const electronAdapter: PlatformAdapter = {
       ext: 'md',
     })
   },
+
+  async printToPdf(payload) {
+    const api = getDesktopApi()
+    if (!api?.printToPdf) return 'cancelled'
+    return api.printToPdf(payload)
+  },
 }

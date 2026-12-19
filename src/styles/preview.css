@@ -404,6 +404,160 @@
   color: #000000;
 }
 
+/* ── 真实分页纸张预览（与打印 PDF 100% 同构）───────────────────────────────── */
+
+.md-preview.md-paginated-root {
+  display: block !important;
+  width: 100% !important;
+  max-width: none !important;
+  min-height: 100% !important;
+  margin: 0 !important;
+  padding: 20px 12px 48px !important;
+  box-shadow: none !important;
+  background: #eef1f5;
+  box-sizing: border-box;
+  overflow-x: auto;
+}
+
+.md-preview.md-measure-host {
+  width: auto !important;
+  min-height: 0 !important;
+  height: auto !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  box-shadow: none !important;
+  background: #ffffff;
+}
+
+.md-page-sheet {
+  position: relative;
+  background: #ffffff;
+  color: #000000;
+  box-sizing: border-box;
+  border-radius: 2px;
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.10), 0 0 1px rgba(15, 23, 42, 0.18);
+  margin: 0 auto;
+}
+
+.md-page-sheet + .md-page-sheet {
+  margin-top: 22px;
+}
+
+.md-page-body {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+}
+
+.md-page-body > :first-child {
+  margin-top: 0 !important;
+}
+
+.md-page-body > :last-child {
+  margin-bottom: 0 !important;
+}
+
+.md-page-chrome {
+  position: absolute;
+  z-index: 2;
+  font-family: system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 11px;
+  line-height: 1.2;
+  color: #6b707a;
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.md-page-footer.align-left {
+  text-align: left;
+}
+
+.md-page-footer.align-center {
+  text-align: center;
+}
+
+.md-page-footer.align-right {
+  text-align: right;
+}
+
+/* ── 静态目录页样式（预览与打印共用）────────────────────────────────────────── */
+
+.md-toc-page {
+  text-indent: 0;
+  text-align: left;
+}
+
+.md-toc-title {
+  font-family: var(--pd-heading-font, SimHei, 'Heiti SC', STHeiti, sans-serif);
+  font-size: 20px;
+  font-weight: 700;
+  text-align: center;
+  color: #000000;
+  margin: 0 0 20px;
+}
+
+.md-toc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.md-toc-item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #1f2937;
+}
+
+.md-toc-lvl-1 {
+  font-weight: 600;
+  color: #000000;
+}
+
+.md-toc-lvl-2 {
+  padding-left: 1.5em;
+}
+
+.md-toc-lvl-3 {
+  padding-left: 3em;
+  font-size: 13px;
+  color: #4b5563;
+}
+
+.md-toc-label {
+  flex-shrink: 0;
+  max-width: 78%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.md-toc-dots {
+  flex: 1;
+  min-width: 16px;
+  border-bottom: 1px dotted #9ca3af;
+  transform: translateY(-3px);
+}
+
+.md-toc-num {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  color: #374151;
+}
+
+.dark .md-preview.md-paginated-root {
+  background: #111827;
+}
+
+.dark .md-page-sheet {
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.55), 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
 .a4-page .mermaid-rendered svg {
   max-width: 100%;
   height: auto;

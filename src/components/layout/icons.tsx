@@ -114,3 +114,39 @@ export const MoonIcon = (p: ToolIconProps) => (
     <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" />
   </Svg>
 )
+
+/** 导出 PDF / 下载文档 */
+export const FileDownIcon = (p: ToolIconProps) => (
+  <Svg {...p}>
+    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" />
+    <path d="M14 3v5h5" />
+    <path d="M12 11v6" />
+    <path d="m9.5 14.5 2.5 2.5 2.5-2.5" />
+  </Svg>
+)
+
+/** 收起左侧编辑区（专注预览） */
+export const ExpandPreviewIcon = (p: ToolIconProps) => (
+  <Svg {...p}>
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="M9 4v16" />
+    <path d="m16 9-3 3 3 3" />
+  </Svg>
+)
+
+/** 恢复双栏编辑 */
+export const SplitViewIcon = (p: ToolIconProps) => (
+  <Svg {...p}>
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="M12 4v16" />
+  </Svg>
+)
+
+/** 分页纸张图标 */
+export const PagesIcon = (p: ToolIconProps) => (
+  <Svg {...p}>
+    <path d="M7 3h8l4 4v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" />
+    <path d="M15 3v4h4" />
+    <path d="M9 11h6M9 15h4" />
+  </Svg>
+)

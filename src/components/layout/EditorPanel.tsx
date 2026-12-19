@@ -7,6 +7,7 @@ import { keymap } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import type { EditorState } from '@codemirror/state'
 import { repairAiMarkdown, type RepairFix } from '../../core/repair'
+import { prepareDocumentContent, type IntakeResult } from '../../core/documentIntake'
 
 export interface EditorHandle {
   /** 在光标处插入文本片段（如分页符）并聚焦编辑器 */
@@ -18,10 +19,12 @@ interface EditorPanelProps {
   placeholderText?: string
   onChange: (value: string) => void
   onScrollContainerReady: (el: HTMLElement | null) => void
-  /** 粘贴内容被自动修复后回调（用于 toast 提示） */
+  /** 粘贴内容被自动修复后回调（兼容旧回调） */
   onRepaired?: (fixes: RepairFix[]) => void
-  /** 拖入 .md/.txt 文件整体替换内容 */
-  onReplaceContent?: (content: string) => void
+  /** 粘贴或拖入内容经智能识别整理后回调（携带识别类型、摘要与原文） */
+  onAutoFormatted?: (result: IntakeResult) => void
+  /** 拖入 .md/.txt/.tex 文件整体替换内容 */
+  onReplaceContent?: (content: string, filename?: string) => void
 }
 
 function readFileAsDataURL(file: File): Promise<string> {
@@ -40,6 +43,7 @@ const EditorPanel = forwardRef<EditorHandle, EditorPanelProps>(function EditorPa
     onChange,
     onScrollContainerReady,
     onRepaired,
+    onAutoFormatted,
     onReplaceContent,
   },
   ref,
@@ -70,8 +74,8 @@ const EditorPanel = forwardRef<EditorHandle, EditorPanelProps>(function EditorPa
   )
 
   // 回调通过 ref 透传，保证事件扩展只创建一次、不随渲染重建
-  const cbRef = useRef({ onRepaired, onReplaceContent })
-  cbRef.current = { onRepaired, onReplaceContent }
+  const cbRef = useRef({ onRepaired, onAutoFormatted, onReplaceContent })
+  cbRef.current = { onRepaired, onAutoFormatted, onReplaceContent }
 
   const insertImages = useCallback(async (view: EditorView, files: File[]) => {
     for (const file of files) {
@@ -85,7 +89,7 @@ const EditorPanel = forwardRef<EditorHandle, EditorPanelProps>(function EditorPa
     }
   }, [])
 
-  // ── 粘贴：自动修复 AI 格式 / 插入截图 ────────────────────────────────────
+  // ── 粘贴与拖拽：自动识别 LaTeX / Markdown / 纯文本并整理结构，支持插入截图 ──
   const eventHandlers = useMemo(
     () =>
       EditorView.domEventHandlers({
@@ -103,12 +107,23 @@ const EditorPanel = forwardRef<EditorHandle, EditorPanelProps>(function EditorPa
           const text = dt.getData('text/plain')
           if (!text) return false
 
-          const { fixed, fixes } = repairAiMarkdown(text)
-          if (fixes.length === 0) return false
+          const intake = prepareDocumentContent(text)
+          if (!intake.changed) {
+            const { fixed, fixes } = repairAiMarkdown(text)
+            if (fixes.length === 0) return false
+            event.preventDefault()
+            view.dispatch(view.state.replaceSelection(fixed))
+            cbRef.current.onRepaired?.(fixes)
+            return true
+          }
 
           event.preventDefault()
-          view.dispatch(view.state.replaceSelection(fixed))
-          cbRef.current.onRepaired?.(fixes)
+          view.dispatch(view.state.replaceSelection(intake.markdown))
+          if (cbRef.current.onAutoFormatted) {
+            cbRef.current.onAutoFormatted(intake)
+          } else {
+            cbRef.current.onRepaired?.([{ line: 1, message: `已自动整理 ${intake.kindLabel}` }])
+          }
           return true
         },
 
@@ -118,10 +133,10 @@ const EditorPanel = forwardRef<EditorHandle, EditorPanelProps>(function EditorPa
           event.preventDefault()
 
           const files = Array.from(dt.files)
-          const docFile = files.find((f) => /\.(md|markdown|txt)$/i.test(f.name))
+          const docFile = files.find((f) => /\.(md|markdown|txt|tex|latex)$/i.test(f.name))
           if (docFile) {
             void docFile.text().then((text) => {
-              cbRef.current.onReplaceContent?.(text)
+              cbRef.current.onReplaceContent?.(text, docFile.name)
             })
             return true
           }

@@ -1,7 +1,8 @@
 import { app, BrowserWindow, ipcMain, dialog } from 'electron'
 import { join, dirname } from 'path'
 import { fileURLToPath } from 'url'
-import { readFile, writeFile } from 'fs/promises'
+import { readFile, writeFile, unlink } from 'fs/promises'
+import { tmpdir } from 'os'
 
 const _dirname = typeof __dirname !== 'undefined'
   ? __dirname
@@ -93,7 +94,7 @@ function registerIpc() {
       title: '打开 Markdown 文件',
       properties: ['openFile'],
       filters: [
-        { name: 'Markdown', extensions: ['md', 'markdown', 'txt'] },
+        { name: '文档文件', extensions: ['md', 'markdown', 'txt', 'tex', 'latex'] },
         { name: 'All Files', extensions: ['*'] },
       ],
     })
@@ -126,6 +127,70 @@ function registerIpc() {
       if (canceled || !filePath) return 'cancelled'
       await writeFile(filePath, Buffer.from(base64, 'base64'))
       return 'saved'
+    },
+  )
+
+  // 原生 Chromium printToPDF：零打印弹窗直接生成 100% 矢量真文本 PDF
+  ipcMain.handle(
+    'markdoc:print-to-pdf',
+    async (
+      _event,
+      payload: {
+        html: string
+        defaultName: string
+        paper?: 'a4' | 'letter'
+        orientation?: 'portrait' | 'landscape'
+      },
+    ) => {
+      if (!mainWindow || !payload?.html || !payload?.defaultName) return 'cancelled'
+      const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+        title: '导出 PDF',
+        defaultPath: payload.defaultName,
+        filters: [{ name: 'PDF 文档', extensions: ['pdf'] }],
+      })
+      if (canceled || !filePath) return 'cancelled'
+
+      const tmpHtml = join(tmpdir(), `markdoc-print-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.html`)
+      await writeFile(tmpHtml, payload.html, 'utf-8')
+
+      const printWin = new BrowserWindow({
+        show: false,
+        width: 1200,
+        height: 1600,
+        webPreferences: {
+          sandbox: true,
+          contextIsolation: true,
+          nodeIntegration: false,
+        },
+      })
+
+      try {
+        await printWin.loadFile(tmpHtml)
+        // 等待字体、KaTeX CSS 与所有图片解码就绪
+        await printWin.webContents.executeJavaScript(`
+          Promise.all([
+            document.fonts ? document.fonts.ready.catch(() => {}) : Promise.resolve(),
+            ...Array.from(document.images).map((img) =>
+              img.complete ? Promise.resolve() : new Promise((r) => {
+                const t = setTimeout(r, 2000);
+                img.addEventListener('load', () => { clearTimeout(t); r(); }, { once: true });
+                img.addEventListener('error', () => { clearTimeout(t); r(); }, { once: true });
+              })
+            ),
+          ]).then(() => true)
+        `)
+        const pdfBuffer = await printWin.webContents.printToPDF({
+          printBackground: true,
+          preferCSSPageSize: true,
+          landscape: payload.orientation === 'landscape',
+          pageSize: payload.paper === 'letter' ? 'Letter' : 'A4',
+        })
+        await writeFile(filePath, pdfBuffer)
+        return 'saved'
+      } finally {
+        if (!printWin.isDestroyed()) printWin.destroy()
+        unlink(tmpHtml).catch(() => {})
+      }
     },
   )
 }

@@ -33,6 +33,13 @@ export interface MarkdocDesktopApi {
     description: string
     ext: string
   }): Promise<'saved' | 'cancelled'>
+  /** 原生 Chromium printToPDF（桌面版直出矢量 PDF，零打印弹窗） */
+  printToPdf?(payload: {
+    html: string
+    defaultName: string
+    paper?: 'a4' | 'letter'
+    orientation?: 'portrait' | 'landscape'
+  }): Promise<'saved' | 'cancelled'>
 }
 
 declare global {

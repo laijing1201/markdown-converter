@@ -13,6 +13,8 @@
  *   5. 引用定义行（"[1]: https://..."）原样保留，不做裸链接包裹。
  */
 
+import { FENCE_CLOSED, fenceMarkOf, nextFenceState, type FenceState } from './fence'
+
 // ─── 基础正则 ────────────────────────────────────────────────────────────────
 const REGEX_MD_TABLE_ROW = /^\s*\|.*\|?\s*$/
 const REGEX_MD_SEPARATOR_ROW = /^\s*\|?[\s:|-]*-[\s:|-]*\|?\s*$/
@@ -211,17 +213,18 @@ function scanCodeRun(lines: string[], start: number, fence: boolean[]): number {
 export function smartFormatText(text: string): string {
   if (!text) return ''
 
-  // 0. 代码围栏状态：围栏内一切保持原样
+  // 0. 代码围栏状态（CommonMark fence.ts 状态机）：围栏内一切保持原样
   const rawAllLines = text.split('\n')
   const inFence: boolean[] = []
-  let fenceOpen = false
+  let fence: FenceState = FENCE_CLOSED
   for (const line of rawAllLines) {
-    if (line.trimStart().startsWith('```')) {
+    const t = line.trimStart()
+    if (fenceMarkOf(t)) {
+      fence = nextFenceState(fence, t)
       inFence.push(true) // 围栏本身也保持原样
-      fenceOpen = !fenceOpen
       continue
     }
-    inFence.push(fenceOpen)
+    inFence.push(fence.inFence)
   }
 
   // 1a. 页眉页脚剔除（独立页码 + 中英文页码变体；围栏内不剔除）
@@ -647,18 +650,19 @@ export function smartFormatText(text: string): string {
     i++
   }
 
-  // 7. 收尾：折叠围栏外的连续空行（围栏内不动）
+  // 7. 收尾：折叠围栏外的连续空行（围栏内不动，遵循 fence.ts 状态机）
   const out: string[] = []
   let blankRun = 0
-  fenceOpen = false
+  fence = FENCE_CLOSED
   for (const line of result) {
-    if (line.trimStart().startsWith('```')) {
-      fenceOpen = !fenceOpen
+    const t = line.trimStart()
+    if (fenceMarkOf(t)) {
+      fence = nextFenceState(fence, t)
       out.push(line)
       blankRun = 0
       continue
     }
-    if (!fenceOpen && !line.trim()) {
+    if (!fence.inFence && !line.trim()) {
       blankRun++
       if (blankRun <= 1) out.push(line)
       continue
@@ -675,17 +679,18 @@ export function smartFormatText(text: string): string {
 
 // ─── 通用辅助函数 ────────────────────────────────────────────────────────────
 
-/** 计算每行是否处于 ``` 围栏内 */
+/** 计算每行是否处于代码围栏内（CommonMark 语义：支持 ``` 与 ~~~） */
 function computeFenceMap(lines: string[]): boolean[] {
   const map: boolean[] = []
-  let open = false
+  let fence: FenceState = FENCE_CLOSED
   for (const line of lines) {
-    if (line.trimStart().startsWith('```')) {
+    const t = line.trimStart()
+    if (fenceMarkOf(t)) {
+      fence = nextFenceState(fence, t)
       map.push(true)
-      open = !open
       continue
     }
-    map.push(open)
+    map.push(fence.inFence)
   }
   return map
 }

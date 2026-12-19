@@ -68,6 +68,7 @@ function loadMermaid(): Promise<Mermaid> {
 function applyAcademicHeuristics(container: HTMLElement) {
   let h1Count = 0
   let isRef = false
+  let seenH2 = false
 
   Array.from(container.children).forEach((el, idx) => {
     const tagName = el.tagName.toLowerCase()
@@ -79,7 +80,8 @@ function applyAcademicHeuristics(container: HTMLElement) {
         h1Count++
       }
     } else if (tagName === 'h2') {
-      if (text.includes('参考文献')) {
+      seenH2 = true
+      if (text.includes('参考文献') || /^references$/i.test(text)) {
         el.classList.add('academic-ref-title')
         isRef = true
       } else if (idx === 1 && h1Count === 1) {
@@ -91,6 +93,8 @@ function applyAcademicHeuristics(container: HTMLElement) {
       } else if (
         text.startsWith('摘要') ||
         text.startsWith('关键词') ||
+        /^abstract\b/i.test(text) ||
+        /^keywords?\b/i.test(text) ||
         text.includes('**摘要**') ||
         text.includes('**关键词**')
       ) {
@@ -98,7 +102,9 @@ function applyAcademicHeuristics(container: HTMLElement) {
       } else if (
         text.startsWith('副标题：') ||
         text.startsWith('——') ||
-        text.startsWith('副标题:')
+        text.startsWith('副标题:') ||
+        // 论文标题下方紧跟的斜体作者/日期行（如 *张三 · 2026年*）
+        (!seenH2 && h1Count === 1 && el.children.length === 1 && el.firstElementChild?.tagName.toLowerCase() === 'em')
       ) {
         el.classList.add('academic-subtitle-p')
       } else {

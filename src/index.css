@@ -143,12 +143,16 @@
     overflow: visible !important;
   }
 
-  /* Prevent awkward page breaks */
+  /* Prevent awkward page breaks（遵循印刷排版规则：标题不孤悬，表头跨页重复，
+     仅对原子块/单行禁止腰斩，长表格/长列表/长段落允许自然跨页） */
   h1, h2, h3, h4, h5, h6 {
     page-break-after: avoid;
     break-after: avoid;
   }
-  p, pre, blockquote, img, table, ul, ol, li, .mermaid-rendered, .math-block {
+  thead {
+    display: table-header-group;
+  }
+  tr, img, svg, pre, blockquote, .mermaid-rendered, .math-block, .block-caption {
     page-break-inside: avoid;
     break-inside: avoid;
   }
@@ -161,6 +165,15 @@
   }
   .pagebreak::after {
     display: none;
+  }
+
+  /* 独立打印 iframe / printToPDF 页面样式 */
+  .md-page-sheet {
+    box-shadow: none !important;
+    margin: 0 !important;
+  }
+  .pagebreak {
+    display: none !important;
   }
 
   @page {

@@ -15,6 +15,7 @@ import katex from 'katex'
 import { validateMarkdown, detectEncodingIssues } from './validator'
 import { extractFormulas, countPagebreaks } from './markdown'
 import { consumeHistoryError } from './history'
+import { FENCE_CLOSED, fenceMarkOf, nextFenceState, type FenceState } from './fence'
 
 export type PreflightTarget = 'docx' | 'pdf'
 
@@ -54,17 +55,18 @@ function probeLocalStorageOk(): boolean {
   }
 }
 
-/** 从 Markdown 源码提取标题行（跳过代码块内），返回 {level, line} */
+/** 从 Markdown 源码提取标题行（遵循 fence.ts 跳过代码块内），返回 {level, line} */
 function scanHeadings(markdown: string): Array<{ level: number; line: number }> {
   const out: Array<{ level: number; line: number }> = []
   const lines = markdown.split('\n')
-  let inFence = false
+  let fence: FenceState = FENCE_CLOSED
   lines.forEach((line, i) => {
-    if (line.trimStart().startsWith('```')) {
-      inFence = !inFence
+    const t = line.trimStart()
+    if (fenceMarkOf(t)) {
+      fence = nextFenceState(fence, t)
       return
     }
-    if (inFence) return
+    if (fence.inFence) return
     const m = line.match(/^(#{1,6})\s+\S/)
     if (m) out.push({ level: m[1].length, line: i + 1 })
   })
@@ -176,7 +178,7 @@ export function runPreflight(markdown: string, previewHtml: string, target: Pref
       if (hugeDataImages.length > 0) {
         issues.push({
           level: 'warn',
-          message: `${hugeDataImages.length} 张图片体积较大（>2MB），可能使 PDF 文件显著增大；可在导出时选择「标准」图片质量`,
+          message: `${hugeDataImages.length} 张图片体积较大（>2MB），导出的 PDF 文件体积可能偏大`,
         })
       }
     }

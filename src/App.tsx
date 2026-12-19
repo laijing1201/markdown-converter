@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, useMemo, useRef, useDeferredValue } from 'react'
 import EditorPanel, { type EditorHandle } from './components/layout/EditorPanel'
 import PreviewPanel from './components/layout/PreviewPanel'
+import PreviewToolbar from './components/layout/PreviewToolbar'
 import Toolbar from './components/layout/Toolbar'
 import StatusBar, { countTables, countMath, countImages } from './components/layout/StatusBar'
 import DeepFixModal from './components/modals/DeepFixModal'
@@ -9,12 +10,12 @@ import DocumentSettingsModal from './components/modals/DocumentSettingsModal'
 import HistoryModal from './components/modals/HistoryModal'
 import PreExportModal from './components/modals/PreExportModal'
 import ExportProgressModal from './components/modals/ExportProgressModal'
-import PdfPreviewModal from './components/modals/PdfPreviewModal'
 import AuthModal, { type AuthModalMode } from './components/modals/AuthModal'
 import ImportLinkModal from './components/modals/ImportLinkModal'
 import BatchExportModal from './components/modals/BatchExportModal'
 import AccountModal from './components/modals/AccountModal'
 import Landing from './components/Landing'
+import { prepareDocumentContent, type IntakeResult } from './core/documentIntake'
 import {
   accountEnabled,
   onAuthChange,
@@ -75,7 +76,6 @@ import {
   loadCustomTemplates,
   getTemplateLabel,
   seedSettingsFromTemplate,
-  PAGE_SIZE_PX,
   type DocSettings,
   type CustomTemplate,
   type TemplateId,
@@ -190,9 +190,18 @@ export default function App() {
   const [settings, setSettings] = useState<DocSettings>(loadDocSettings)
   const [customTemplates, setCustomTemplates] = useState<CustomTemplate[]>(loadCustomTemplates)
   const [a4Mode, setA4Mode] = useState<boolean>(loadA4Mode)
+  const [editorCollapsed, setEditorCollapsed] = useState<boolean>(false)
+  const [previewZoom, setPreviewZoom] = useState<number>(1)
+  const [previewPageCount, setPreviewPageCount] = useState<number | null>(null)
+  const [intakeNotice, setIntakeNotice] = useState<IntakeResult | null>(null)
+  const [latexLivePreview, setLatexLivePreview] = useState<{ active: boolean; converted: string }>({
+    active: false,
+    converted: '',
+  })
   const [mobileTab, setMobileTab] = useState<'editor' | 'preview'>('editor')
   const [preflight, setPreflight] = useState<PreflightResult | null>(null)
   const [pendingExport, setPendingExport] = useState<'docx' | 'pdf' | null>(null)
+  const semanticHtmlRef = useRef<string>('')
 
   // ── 账号体系状态（未配置 Supabase 时 accountEnabled=false，全部逻辑旁路）──
   const [authModal, setAuthModal] = useState<{ open: boolean; mode: AuthModalMode; banner?: string; resume: 'docx' | 'pdf' | null }>({ open: false, mode: 'login', resume: null })
@@ -201,7 +210,6 @@ export default function App() {
   const [busy, setBusy] = useState(false)
   const exportInFlightRef = useRef(false)
   const [exportProgress, setExportProgress] = useState<{ pct: number; label: string } | null>(null)
-  const [showPdfPreview, setShowPdfPreview] = useState(false)
   const [exportReport, setExportReport] = useState<ExportQualityReport | null>(null)
   const [showImportLink, setShowImportLink] = useState(false)
   const [showBatchExport, setShowBatchExport] = useState(false)
@@ -273,11 +281,12 @@ export default function App() {
       settled = true
       window.removeEventListener('message', onMessage)
       if (payload?.markdown) {
-        const { fixed, fixes } = repairAiMarkdown(payload.markdown)
-        setMarkdownContent(fixed)
+        const intake = prepareDocumentContent(payload.markdown)
+        setMarkdownContent(intake.markdown)
+        setIntakeNotice(intake.changed ? intake : null)
         const from = payload.platform ? `来自 ${payload.platform}` : '来自扩展'
         showToast('✅', `${from}：已导入「${payload.documentTitle || '未命名内容'}」到编辑器`,
-          fixes.length > 0 ? [`已自动修复 ${fixes.length} 处 AI 格式问题`] : undefined)
+          intake.changes.length > 0 ? intake.changes : undefined)
       } else {
         showToast('⚠️', '未能取回扩展内容：导入已过期（30 分钟有效期）或扩展未启用')
       }
@@ -403,40 +412,59 @@ export default function App() {
 
   const handleClear = useCallback(() => {
     setMarkdownContent('')
+    setIntakeNotice(null)
+    setLatexLivePreview({ active: false, converted: '' })
   }, [])
 
   const handleLoadExample = useCallback(() => {
     setMarkdownContent(DEFAULT_CONTENT)
+    setIntakeNotice(null)
     showToast('💡', '已载入示例内容')
   }, [showToast])
+
+  /** 统一内容导入/粘贴智能整理入口：自动识别 LaTeX / Markdown / 未排版文本并还原格式 */
+  const applyIntakeContent = useCallback((raw: string, filename?: string) => {
+    const intake = prepareDocumentContent(raw, { filename })
+    setMarkdownContent(intake.markdown)
+    setIntakeNotice(intake.changed ? intake : null)
+    return intake
+  }, [])
 
   const handleImportFile = useCallback(async (file: File) => {
     try {
       const text = await file.text()
-      setMarkdownContent(text)
-      showToast('📂', `已导入 ${file.name}`)
+      const intake = applyIntakeContent(text, file.name)
+      if (intake.changed) {
+        showToast('✨', `已识别为 ${intake.kindLabel} 并自动整理排版`, intake.changes.slice(0, 3))
+      } else {
+        showToast('📂', `已导入 ${file.name}`)
+      }
     } catch {
       showToast('⚠️', '文件读取失败，请重试')
     }
-  }, [showToast])
+  }, [applyIntakeContent, showToast])
 
   /** 快速模式：工具栏模板缩略图一键切换（语义与高级设置里的系统模板一致） */
   const handleTemplateChange = useCallback((id: TemplateId) => {
     setSettings(seedSettingsFromTemplate(id, settings))
   }, [settings])
 
-  /** 桌面版：原生对话框打开本地 Markdown；Web 回退到文件选择 input */
+  /** 桌面版：原生对话框打开本地 Markdown / LaTeX；Web 回退到文件选择 input */
   const handleOpenLocalFile = useCallback(async () => {
     if (capabilities.openLocalFile) {
       const opened = await platform.openMarkdownFile()
       if (opened) {
-        setMarkdownContent(opened.content)
-        showToast('📂', `已导入 ${opened.name}`)
+        const intake = applyIntakeContent(opened.content, opened.name)
+        if (intake.changed) {
+          showToast('✨', `已识别为 ${intake.kindLabel} 并自动整理排版`, intake.changes.slice(0, 3))
+        } else {
+          showToast('📂', `已导入 ${opened.name}`)
+        }
       }
       return
     }
     fileInputRef.current?.click()
-  }, [showToast])
+  }, [applyIntakeContent, showToast])
 
   /** 桌面版：Markdown 另存为本地文件（Web 无此能力，按钮不显示） */
   const handleSaveLocalFile = useCallback(async () => {
@@ -450,7 +478,7 @@ export default function App() {
     else if (result === 'cancelled') showToast('ℹ️', '已取消保存')
   }, [markdownContent, settings.documentTitle, showToast])
 
-  /** 空状态「从剪贴板粘贴」：读不到时给出人话提示 */
+  /** 空状态「从剪贴板粘贴」：自动识别 LaTeX / Markdown / AI 脏文本并整理结构 */
   const handleClipboardPaste = useCallback(async () => {
     try {
       if (!navigator.clipboard?.readText) {
@@ -458,16 +486,15 @@ export default function App() {
       }
       const text = await navigator.clipboard.readText()
       if (!text.trim()) {
-        showToast('📋', '剪贴板是空的，请先复制 AI 的回答')
+        showToast('📋', '剪贴板是空的，请先复制内容')
         return
       }
-      const { fixed, fixes } = repairAiMarkdown(text)
-      setMarkdownContent(fixed)
-      if (fixes.length > 0) {
+      const intake = applyIntakeContent(text)
+      if (intake.changed) {
         showToast(
           '✨',
-          `已粘贴并自动修复 ${fixes.length} 处 AI 格式问题`,
-          fixes.slice(0, 4).map((f) => `第 ${f.line} 行：${f.message}`),
+          `已识别为 ${intake.kindLabel} 并自动整理排版`,
+          intake.changes.slice(0, 4),
         )
       } else {
         showToast('✅', '已粘贴剪贴板内容')
@@ -476,7 +503,7 @@ export default function App() {
       console.warn('clipboard read failed', err)
       showToast('⚠️', '无法读取剪贴板，请在编辑器中按 Ctrl+V 粘贴')
     }
-  }, [showToast])
+  }, [applyIntakeContent, showToast])
 
   const handlePasteRepaired = useCallback((fixes: RepairFix[]) => {
     showToast(
@@ -485,6 +512,22 @@ export default function App() {
       fixes.slice(0, 4).map((f) => `第 ${f.line} 行：${f.message}`),
     )
   }, [showToast])
+
+  const handleEditorAutoFormatted = useCallback((intake: IntakeResult) => {
+    setIntakeNotice(intake.changed ? intake : null)
+    showToast(
+      '✨',
+      `已识别为 ${intake.kindLabel} 并自动整理排版`,
+      intake.changes.slice(0, 4),
+    )
+  }, [showToast])
+
+  const handleEditorReplaceContent = useCallback((content: string, filename?: string) => {
+    const intake = applyIntakeContent(content, filename)
+    if (intake.changed) {
+      showToast('✨', `已识别为 ${intake.kindLabel} 并自动整理排版`, intake.changes.slice(0, 3))
+    }
+  }, [applyIntakeContent, showToast])
 
   const handleRepairFormat = useCallback(() => {
     if (!markdownContent.trim()) {
@@ -512,7 +555,9 @@ export default function App() {
   const pendingExportContentRef = useRef<string | null>(null)
   const exportFallbackTimerRef = useRef<number | null>(null)
 
-  const handleContentRendered = useCallback((rendered: string) => {
+  const handleContentRendered = useCallback((rendered: string, semanticHtml: string, pageCount: number) => {
+    semanticHtmlRef.current = semanticHtml
+    setPreviewPageCount(pageCount)
     if (pendingExportContentRef.current !== null && rendered === pendingExportContentRef.current) {
       pendingExportContentRef.current = null
       if (exportFallbackTimerRef.current) {
@@ -522,6 +567,14 @@ export default function App() {
       // 下一帧再导出：确保本轮渲染彻底收尾（busy 状态、DOM 事件等）
       setTimeout(() => exportWordRef.current?.(), 50)
     }
+  }, [])
+
+  const handleLatexLivePreview = useCallback((active: boolean, convertedMarkdown: string) => {
+    setLatexLivePreview((prev) =>
+      prev.active === active && prev.converted === convertedMarkdown
+        ? prev
+        : { active, converted: convertedMarkdown },
+    )
   }, [])
 
   const handleDeepFixApplyAndExport = useCallback((result: { fixed: string; summary: string[] }) => {
@@ -542,20 +595,29 @@ export default function App() {
   }, [showToast])
 
   const handleSmartFormatApply = useCallback(() => {
-    setMarkdownContent(prev => smartFormatText(prev))
+    setMarkdownContent((prev) => {
+      const intake = prepareDocumentContent(prev)
+      if (intake.detectedKind === 'latex-doc' || intake.detectedKind === 'latex-fragment') {
+        setIntakeNotice(intake.changed ? intake : null)
+        return intake.markdown
+      }
+      const formatted = smartFormatText(prev)
+      return repairAiMarkdown(formatted).fixed
+    })
     setShowSmartFormat(false)
   }, [])
 
   // ── Export orchestration: preflight → modal or direct export ────────────
   const doExportDocx = useCallback(async () => {
     const previewEl = document.getElementById(previewId)
-    if (!previewEl || !markdownContent.trim()) return
+    const semanticHtml = semanticHtmlRef.current || previewEl?.innerHTML || ''
+    if (!semanticHtml || !markdownContent.trim()) return
     setBusy(true)
     const startedAt = Date.now()
     try {
       const name = buildExportFilename(markdownContent, settings.documentTitle)
       const { exportToDocx, getLastDocxExportStats } = await import('./core/exporter')
-      await exportToDocx(previewEl.innerHTML, name, { settings })
+      await exportToDocx(semanticHtml, name, { settings })
       lastExportRef.current = 'ok'
       const stats = getLastDocxExportStats()
       const { recordExportEvent } = await import('./core/exportLog')
@@ -596,16 +658,19 @@ export default function App() {
 
   const doExportPdf = useCallback(async () => {
     const previewEl = document.getElementById(previewId)
-    if (!previewEl || !markdownContent.trim()) return
+    const semanticHtml = semanticHtmlRef.current || previewEl?.innerHTML || ''
+    if (!semanticHtml || !markdownContent.trim()) return
     setBusy(true)
     const startedAt = Date.now()
     exportCancelRef.current = false
-    setExportProgress({ pct: 0, label: '正在准备…' })
+    setExportProgress({ pct: 10, label: '正在整理分页与打印样式…' })
     try {
       const name = buildExportFilename(markdownContent, settings.documentTitle)
-      const pdfMod = await import('./core/pdf/export')
-      const result = await pdfMod.exportToPdf(previewEl, settings, name, {
-        checkCancel: () => exportCancelRef.current,
+      const { exportPdfViaPrint } = await import('./core/pdf/printExport')
+      const result = await exportPdfViaPrint({
+        semanticHtml,
+        settings,
+        filename: name,
         onProgress: (pct, label) => setExportProgress({ pct, label }),
       })
       lastExportRef.current = 'ok'
@@ -617,36 +682,31 @@ export default function App() {
         durationMs: result.durationMs, pages,
         warnings: [...(result.notices?.length ? ['渲染提示: ' + result.notices[0]] : []), ...sourceWarnings(markdownContent)],
       })
-      showToast(
-        '✅',
-        `PDF 导出成功（${pages} 页 · ${secs}s）`,
-        result.notices.length > 0 ? result.notices.slice(0, 4) : undefined,
-      )
-    } catch (err) {
-      if (err instanceof Error && err.name === 'PdfExportCancelledError') {
+      if (result.method === 'web-print') {
+        showToast(
+          '🖨️',
+          `已打开 PDF 打印预览（共 ${pages} 页）`,
+          ['目标打印机选择「另存为 PDF」，点击保存即可获得与预览完全一致的矢量 PDF'],
+        )
+      } else if (result.notices[0] === '已取消保存') {
         showToast('ℹ️', '已取消 PDF 导出')
-      } else if (err instanceof Error && err.name === 'PdfExportError') {
-        const details = (err as Error & { details?: string[] }).details ?? []
-        lastExportRef.current = 'fail'
-        console.error('PDF export failed:', err, details)
-        const { recordExportEvent } = await import('./core/exportLog')
-        recordExportEvent({
-          ts: new Date().toISOString(), format: 'pdf', outcome: 'fail',
-          durationMs: Date.now() - startedAt,
-          error: [err.message, ...details.slice(0, 3)].join(' | '),
-        })
-        showToast('⚠️', err.message, details.slice(0, 3), details.join('\n'))
       } else {
-        lastExportRef.current = 'fail'
-        console.error('PDF export failed:', err)
-        const details = err instanceof Error ? err.message : String(err)
-        const { recordExportEvent } = await import('./core/exportLog')
-        recordExportEvent({
-          ts: new Date().toISOString(), format: 'pdf', outcome: 'fail',
-          durationMs: Date.now() - startedAt, error: details,
-        })
-        showToast('⚠️', 'PDF 导出失败，请重试', undefined, details)
+        showToast(
+          '✅',
+          `PDF 导出成功（${pages} 页 · ${secs}s）`,
+          result.notices.length > 0 ? result.notices.slice(0, 4) : undefined,
+        )
       }
+    } catch (err) {
+      lastExportRef.current = 'fail'
+      console.error('PDF export failed:', err)
+      const details = err instanceof Error ? err.message : String(err)
+      const { recordExportEvent } = await import('./core/exportLog')
+      recordExportEvent({
+        ts: new Date().toISOString(), format: 'pdf', outcome: 'fail',
+        durationMs: Date.now() - startedAt, error: details,
+      })
+      showToast('⚠️', `PDF 导出失败：${details}`, undefined, details)
     } finally {
       setBusy(false)
       setExportProgress(null)
@@ -699,11 +759,13 @@ export default function App() {
 
   const handleExport = useCallback((target: 'docx' | 'pdf') => {
     const previewEl = document.getElementById(previewId)
-    if (!previewEl || !markdownContent.trim()) {
+    const semanticHtml = semanticHtmlRef.current || previewEl?.innerHTML || ''
+    if (!semanticHtml || !markdownContent.trim()) {
       showToast('💡', '请先在左侧输入或粘贴内容')
       return
     }
-    const result = runPreflight(markdownContent, previewEl.innerHTML, target)
+    const prepared = prepareDocumentContent(markdownContent).markdown
+    const result = runPreflight(prepared, semanticHtml, target)
     lastPreflightRef.current = result
     if (result.issues.length > 0) {
       setPendingExport(target)
@@ -723,19 +785,6 @@ export default function App() {
     if (target) void runExportGated(target)
   }, [pendingExport, runExportGated])
 
-  const handlePreviewPdf = useCallback(() => {
-    if (!markdownContent.trim()) {
-      showToast('💡', '请先在左侧输入或粘贴内容')
-      return
-    }
-    setShowPdfPreview(true)
-  }, [markdownContent, showToast])
-
-  const handlePreviewExport = useCallback(async () => {
-    setShowPdfPreview(false)
-    await runExportGated('pdf')
-  }, [runExportGated])
-
   // ── Rich copy（粘贴进 Word 保留排版）──────────────────────────────────────
   const handleCopyRich = useCallback(async () => {
     // 空文档时预览渲染的是示例内容（DEFAULT_CONTENT），不拦截会把示例复制进剪贴板
@@ -744,17 +793,18 @@ export default function App() {
       return
     }
     const previewEl = document.getElementById(previewId)
-    if (!previewEl) return
+    const semanticHtml = semanticHtmlRef.current || previewEl?.innerHTML || ''
+    if (!semanticHtml) return
     // 复制与导出同属「把排版结果拿走」：匿名免费额度用完后同样引导注册
     if (accountEnabled && !authUser && quotaRemaining?.deviceLeft === 0) {
       setAuthModal({ open: true, mode: 'register', banner: '免费试用已结束，注册后可继续导出与复制。', resume: null })
       return
     }
-    const plain = previewEl.innerText
+    const plain = previewEl?.innerText || ''
     try {
       if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
         const item = new ClipboardItem({
-          'text/html': new Blob([previewEl.innerHTML], { type: 'text/html' }),
+          'text/html': new Blob([semanticHtml], { type: 'text/html' }),
           'text/plain': new Blob([plain], { type: 'text/plain' }),
         })
         await navigator.clipboard.write([item])
@@ -773,69 +823,85 @@ export default function App() {
   }, [showToast, authUser, quotaRemaining, markdownContent])
 
   const handleRestoreHistory = useCallback((entry: HistoryEntry) => {
-    setMarkdownContent(entry.content)
+    applyIntakeContent(entry.content)
     setShowHistory(false)
     showToast('🕘', '已恢复历史文档')
-  }, [showToast])
+  }, [applyIntakeContent, showToast])
 
   /** AI 对话链接导入：已有内容时以分隔线追加，避免覆盖用户正在编辑的内容 */
   const handleImportLinkApply = useCallback((markdown: string, messageCount: number) => {
-    setMarkdownContent(prev => (prev.trim() ? `${prev.trimEnd()}\n\n---\n\n${markdown}` : markdown))
+    setMarkdownContent((prev) => {
+      const combined = prev.trim() ? `${prev.trimEnd()}\n\n---\n\n${markdown}` : markdown
+      const intake = prepareDocumentContent(combined)
+      setIntakeNotice(intake.changed ? intake : null)
+      return intake.markdown
+    })
     setShowImportLink(false)
     setMobileTab('editor')
-    showToast('🔗', `已导入 ${messageCount} 条对话消息，可在左侧继续编辑后导出`)
+    showToast('🔗', `已导入 ${messageCount} 条对话消息，右侧已实时呈现最终排版`)
   }, [showToast])
 
   const templateLabel = getTemplateLabel(settings.template, customTemplates)
 
   // ── 状态条统计（轻量正则，不渲染 DOM）──────────────────────────────────────
-  const docStats = useMemo(() => ({
-    chars: deferredContent.replace(/\s+/g, '').length,
-    math: countMath(deferredContent),
-    tables: countTables(deferredContent),
-    images: countImages(deferredContent),
-  }), [deferredContent])
+  const docStats = useMemo(() => {
+    const effective = latexLivePreview.active && latexLivePreview.converted
+      ? latexLivePreview.converted
+      : deferredContent
+    return {
+      chars: effective.replace(/\s+/g, '').length,
+      math: countMath(effective),
+      tables: countTables(effective),
+      images: countImages(effective),
+    }
+  }, [deferredContent, latexLivePreview])
 
-  /** 预计页数：A4 视图按预览高度估算（预览渲染完成后刷新），否则按字数粗估 */
+  /** 预计页数：优先使用分页引擎实测页数，流式模式下回退估算 */
   const [previewTick, setPreviewTick] = useState(0)
-  const onPreviewRendered = useCallback(() => setPreviewTick(t => t + 1), [])
+  const onPreviewRendered = useCallback((pageCount?: number) => {
+    if (typeof pageCount === 'number' && pageCount > 0) setPreviewPageCount(pageCount)
+    setPreviewTick(t => t + 1)
+  }, [])
   const estPages = useMemo(() => {
     void previewTick
     if (!deferredContent.trim()) return null
-    if (a4Mode) {
-      const el = document.getElementById(previewId)
-      if (el && el.scrollHeight > 0) {
-        const pageH = PAGE_SIZE_PX[settings.paper].height
-        return Math.max(1, Math.round(el.scrollHeight / pageH))
-      }
-    }
+    if (previewPageCount && previewPageCount > 0) return previewPageCount
     return Math.max(1, Math.ceil(deferredContent.replace(/\s+/g, '').length / 900))
-  }, [deferredContent, a4Mode, settings.paper, previewTick])
+  }, [deferredContent, previewPageCount, previewTick])
 
   /** 状态条点击：打开导出前 Preflight 报告（默认按 PDF 目标，检查项最全） */
   const handleOpenPreflight = useCallback(() => {
     const previewEl = document.getElementById(previewId)
-    if (!previewEl || !markdownContent.trim()) {
+    const semanticHtml = semanticHtmlRef.current || previewEl?.innerHTML || ''
+    if (!semanticHtml || !markdownContent.trim()) {
       showToast('💡', '请先在左侧输入或粘贴内容')
       return
     }
-    const result = runPreflight(markdownContent, previewEl.innerHTML, 'pdf')
+    const prepared = prepareDocumentContent(markdownContent).markdown
+    const result = runPreflight(prepared, semanticHtml, 'pdf')
     lastPreflightRef.current = result
     setPendingExport('pdf')
     setPreflight(result)
   }, [markdownContent, showToast])
 
-  // E2E 测试钩子（仅测试环境使用）：让自动化脚本注入内容并等待渲染完成
+  // E2E 测试钩子（仅测试环境使用）：让自动化脚本注入内容、读取语义/分页与打印 HTML
   useEffect(() => {
     const w = window as unknown as { __MARKDOC_TEST__?: unknown }
     w.__MARKDOC_TEST__ = {
       setContent: (md: string) => setMarkdownContent(md),
+      setRawContent: (md: string) => {
+        setMarkdownContent(md)
+        setIntakeNotice(null)
+      },
       getContent: () => markdownContent,
+      getSemanticHtml: () => semanticHtmlRef.current,
+      getPreviewPageCount: () => previewPageCount,
+      setEditorCollapsed: (v: boolean) => setEditorCollapsed(v),
       getSettings: () => settings,
       setSettings: (s: DocSettings) => setSettings(s),
       ready: true,
     }
-  }, [markdownContent, settings])
+  }, [markdownContent, settings, previewPageCount])
 
   // ── 账号体系：登录态监听 + 剩余次数展示 ──────────────────────────────────
   useEffect(() => {
@@ -1115,16 +1181,6 @@ export default function App() {
         />
       )}
 
-      {showPdfPreview && (
-        <PdfPreviewModal
-          previewEl={document.getElementById(previewId) as HTMLElement}
-          settings={settings}
-          onClose={() => setShowPdfPreview(false)}
-          onExport={() => void handlePreviewExport()}
-          exporting={busy}
-        />
-      )}
-
       {/* ── Validation warnings ─────────────────────────────────────── */}
       {warnings.length > 0 && dismissedWarnings < warnings.length && (
         <div className="flex items-start gap-2 px-4 py-2 bg-yellow-50 dark:bg-yellow-900/20 border-b border-yellow-200 dark:border-yellow-800 text-sm">
@@ -1153,15 +1209,23 @@ export default function App() {
       )}
 
       <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
-        {/* ── Editor ──────────────────────────────────────────────────── */}
-        <div className={`${mobileTab === 'editor' ? 'flex' : 'hidden md:flex'} w-full md:w-1/2 h-full border-r border-gray-200 dark:border-gray-700 flex-col`}>
+        {/* ── Editor（支持一键收起进入右侧专注预览模式）───────────────────── */}
+        <div
+          className={`${
+            editorCollapsed
+              ? 'hidden'
+              : mobileTab === 'editor'
+                ? 'flex'
+                : 'hidden md:flex'
+          } w-full md:w-1/2 h-full border-r border-gray-200 dark:border-gray-700 flex-col`}
+        >
           <div className="shrink-0 px-3 py-2 bg-gray-100 dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-600 dark:text-gray-400 flex items-center justify-between gap-2">
-            <span>输入内容（支持粘贴 AI 回答 / 截图，拖入 .md 文件）</span>
+            <span>源码输入（支持 Markdown / LaTeX / AI 回答，拖入 .md / .tex 文件）</span>
             <span className="flex gap-1 shrink-0">
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".md,.markdown,.txt"
+                accept=".md,.markdown,.txt,.tex,.latex"
                 className="hidden"
                 onChange={(e) => {
                   const f = e.target.files?.[0]
@@ -1172,7 +1236,7 @@ export default function App() {
               <button
                 onClick={() => void handleOpenLocalFile()}
                 className="px-2 py-0.5 rounded hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
-                title={capabilities.openLocalFile ? '用系统文件选择器打开 .md / .txt 文件' : '导入 .md / .txt 文件'}
+                title={capabilities.openLocalFile ? '用系统文件选择器打开 .md / .tex / .txt 文件' : '导入 .md / .tex / .txt 文件'}
               >
                 📂 导入
               </button>
@@ -1195,7 +1259,7 @@ export default function App() {
               <button
                 onClick={() => editorRef.current?.insertSnippet('\n<!-- pagebreak -->\n')}
                 className="px-2 py-0.5 rounded hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
-                title="在光标处插入分页符，导出 Word 时会真正分页"
+                title="在光标处插入分页符，导出 Word / PDF 时会真正分页"
               >
                 📄 分页符
               </button>
@@ -1217,7 +1281,7 @@ export default function App() {
                   把 AI 回答一键变成排版好的 Word / PDF
                 </p>
                 <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">
-                  支持 ChatGPT、DeepSeek、Claude 等 AI 内容，自动处理 Markdown、LaTeX 公式、表格、图片和代码
+                  自动识别 Markdown、LaTeX 文档与 AI 脏文本，右侧直接呈现真实分页样式，一键导出 PDF
                 </p>
                 <div className="flex items-center justify-center gap-2 flex-wrap">
                   <button
@@ -1230,7 +1294,7 @@ export default function App() {
                     onClick={() => fileInputRef.current?.click()}
                     className="px-4 py-2 text-sm font-medium rounded-md border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
                   >
-                    📂 导入文件
+                    📂 导入 .md / .tex
                   </button>
                   <button
                     onClick={handleLoadExample}
@@ -1241,7 +1305,7 @@ export default function App() {
                 </div>
                 <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-3.5">
                   免费使用 · 无需登录 · 历史自动存本地（最近 10 份）· 内容本地处理
-                  {' · Word 公式可编辑 · PDF 文字可搜索'}
+                  {' · Word 公式可编辑 · PDF 所见即所得'}
                 </p>
               </div>
             </div>
@@ -1251,11 +1315,12 @@ export default function App() {
             <EditorPanel
               ref={editorRef}
               value={markdownContent}
-              placeholderText="在此粘贴 AI 回答或 Markdown 内容…"
+              placeholderText="在此粘贴 Markdown / LaTeX 源码或 AI 回答…"
               onChange={handleContentChange}
               onScrollContainerReady={setEditorScrollEl}
               onRepaired={handlePasteRepaired}
-              onReplaceContent={setMarkdownContent}
+              onAutoFormatted={handleEditorAutoFormatted}
+              onReplaceContent={handleEditorReplaceContent}
             />
           </div>
 
@@ -1270,63 +1335,99 @@ export default function App() {
           )}
         </div>
 
-        {/* ── Preview ─────────────────────────────────────────────────── */}
-        <div className={`${mobileTab === 'preview' ? 'flex' : 'hidden md:flex'} w-full md:w-1/2 h-full flex-col`}>
-          <div className="shrink-0 px-3 py-2 bg-gray-100 dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-600 dark:text-gray-400 flex items-center justify-between gap-2">
-            <span>
-              排版预览
-              <span className="ml-2 px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 text-[10px]">
-                {templateLabel}
-              </span>
-            </span>
-            <span className="flex gap-1 shrink-0 items-center">
-              <span className="text-[10px] text-gray-400 dark:text-gray-500 hidden sm:inline" title="所有内容仅在浏览器本地处理，不上传服务器">
-                🔒 本地处理
-              </span>
-              {/* 编辑 / 最终效果 正式区分：最终效果 = 真实分页 + 页眉页脚 + 页码。
-                  「最终效果」入口仅此一处（移动端同样显示），避免多处重复入口 */}
-              <div className="flex rounded-md overflow-hidden border border-gray-200 dark:border-gray-600 text-[11px]" role="tablist" aria-label="预览模式">
+        {/* ── Final Styled Preview（真实分页样式 + 一键导出 PDF + 专注模式）── */}
+        <div
+          className={`${
+            editorCollapsed
+              ? 'flex w-full'
+              : mobileTab === 'preview'
+                ? 'flex w-full md:w-1/2'
+                : 'hidden md:flex w-full md:w-1/2'
+          } h-full flex-col`}
+        >
+          <PreviewToolbar
+            templateId={settings.template}
+            onTemplateChange={handleTemplateChange}
+            pageCount={previewPageCount}
+            a4Mode={a4Mode}
+            onToggleA4Mode={() => setA4Mode((v) => !v)}
+            editorCollapsed={editorCollapsed}
+            onToggleEditorCollapsed={() => setEditorCollapsed((v) => !v)}
+            zoom={previewZoom}
+            onZoomChange={setPreviewZoom}
+            busy={busy}
+            onExportPdf={handleExportPdf}
+            onExportWord={handleExportWord}
+            isLatexLivePreview={latexLivePreview.active}
+          />
+
+          {/* 自动格式识别与整理提示条（支持一键撤销还原原文 / 同步整理到源码） */}
+          {intakeNotice && (
+            <div
+              data-testid="intake-notice"
+              className="shrink-0 px-3 py-1.5 bg-indigo-50/90 dark:bg-indigo-950/60 border-b border-indigo-200/80 dark:border-indigo-800 text-xs text-indigo-800 dark:text-indigo-200 flex items-center justify-between gap-2 flex-wrap"
+            >
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="font-semibold shrink-0">✨ 已识别为「{intakeNotice.kindLabel}」并自动整理格式</span>
+                {intakeNotice.changes.length > 0 && (
+                  <span className="text-[11px] text-indigo-600/90 dark:text-indigo-300 truncate">
+                    · {intakeNotice.changes[0]}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {intakeNotice.suggestedTemplate === 'academic' && settings.template !== 'academic' && (
+                  <button
+                    type="button"
+                    onClick={() => handleTemplateChange('academic')}
+                    className="px-2 py-0.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-medium transition-colors"
+                  >
+                    切换学术模板
+                  </button>
+                )}
                 <button
-                  role="tab"
-                  aria-selected={!showPdfPreview}
-                  onClick={() => setShowPdfPreview(false)}
-                  className={`px-2 py-0.5 transition-colors ${
-                    !showPdfPreview
-                      ? 'bg-white dark:bg-gray-700 text-blue-600 dark:text-blue-300 font-semibold'
-                      : 'bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700'
-                  }`}
-                  title="编辑时的排版预览（随输入实时更新）"
+                  type="button"
+                  onClick={() => {
+                    setMarkdownContent(intakeNotice.original)
+                    setIntakeNotice(null)
+                    showToast('↩️', '已还原为原始输入文本')
+                  }}
+                  className="px-2 py-0.5 rounded border border-indigo-300 dark:border-indigo-700 hover:bg-indigo-100 dark:hover:bg-indigo-900 text-[11px] transition-colors"
                 >
-                  排版预览
+                  撤销还原
                 </button>
                 <button
-                  role="tab"
-                  aria-selected={showPdfPreview}
-                  data-testid="tab-final-preview"
-                  onClick={handlePreviewPdf}
-                  className={`px-2 py-0.5 transition-colors ${
-                    showPdfPreview
-                      ? 'bg-white dark:bg-gray-700 text-blue-600 dark:text-blue-300 font-semibold'
-                      : 'bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700'
-                  }`}
-                  title="最终效果：真实分页、页眉页脚、页码，导出前先看「第 3 页是什么样」"
+                  type="button"
+                  onClick={() => setIntakeNotice(null)}
+                  className="text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-200 px-1"
+                  aria-label="关闭整理提示"
                 >
-                  最终效果
+                  ✕
                 </button>
               </div>
+            </div>
+          )}
+
+          {!intakeNotice && latexLivePreview.active && (
+            <div
+              data-testid="latex-live-notice"
+              className="shrink-0 px-3 py-1.5 bg-emerald-50/90 dark:bg-emerald-950/60 border-b border-emerald-200/80 dark:border-emerald-800 text-xs text-emerald-800 dark:text-emerald-200 flex items-center justify-between gap-2 flex-wrap"
+            >
+              <span>✨ 检测到左侧为 LaTeX 源码，预览区已自动按最终样式排版渲染</span>
               <button
-                onClick={() => setA4Mode(v => !v)}
-                className={`px-2 py-0.5 rounded transition-colors ${
-                  a4Mode
-                    ? 'bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-300'
-                    : 'hover:bg-gray-200 dark:hover:bg-gray-700'
-                }`}
-                title="切换 A4 纸张视图"
+                type="button"
+                onClick={() => {
+                  setMarkdownContent(latexLivePreview.converted)
+                  setLatexLivePreview({ active: false, converted: '' })
+                  showToast('✨', '已将整理后的结构化 Markdown 同步到左侧编辑区')
+                }}
+                className="px-2 py-0.5 rounded border border-emerald-300 dark:border-emerald-700 hover:bg-emerald-100 dark:hover:bg-emerald-900 text-[11px] font-medium transition-colors"
               >
-                {a4Mode ? `📄 ${settings.paper === 'letter' ? 'Letter' : 'A4'}${settings.orientation === 'landscape' ? ' 横' : ''}` : '🖥 网页'}
+                同步整理到左侧
               </button>
-            </span>
-          </div>
+            </div>
+          )}
+
           <div className="flex-1 min-h-0 relative">
             {!markdownContent && (
               <div className="absolute top-4 right-4 text-xs font-semibold px-2 py-1 bg-green-100 text-green-700 rounded-md z-10 opacity-70 pointer-events-none">
@@ -1338,9 +1439,11 @@ export default function App() {
               previewId={previewId}
               settings={settings}
               a4Mode={a4Mode}
+              zoom={editorCollapsed ? previewZoom : 1}
               onScrollContainerReady={setPreviewScrollEl}
               onRendered={onPreviewRendered}
               onContentRendered={handleContentRendered}
+              onLatexLivePreview={handleLatexLivePreview}
             />
           </div>
         </div>
