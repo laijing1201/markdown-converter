@@ -93,20 +93,23 @@ export function extractMathPlaceholders(markdown: string): string {
  * with a `data-formula` attribute that KaTeX can read later.
  */
 export function restoreMathInHtml(html: string): string {
-  return html.replace(
-    /%%MATH_(BLOCK|INLINE)_(\d+)%%/g,
-    (_match, type: string, id: string) => {
-      const key = `%%MATH_${type}_${id}%%`
-      const entry = mathStore[key]
-      if (!entry) return _match
+  return html
+    .replace(
+      /%%MATH_(BLOCK|INLINE)_(\d+)%%/g,
+      (_match, type: string, id: string) => {
+        const key = `%%MATH_${type}_${id}%%`
+        const entry = mathStore[key]
+        if (!entry) return _match
 
-      const encoded = encodeURIComponent(entry.formula)
-      if (entry.isBlock) {
-        return `<div class="math-block" data-formula="${encoded}"></div>`
-      }
-      return `<span class="math-inline" data-formula="${encoded}"></span>`
-    },
-  )
+        const encoded = encodeURIComponent(entry.formula)
+        if (entry.isBlock) {
+          return `<div class="math-block" data-formula="${encoded}"></div>`
+        }
+        return `<span class="math-inline" data-formula="${encoded}"></span>`
+      },
+    )
+    // 剥离 marked 为块公式占位符套上的 <p>，避免 HTML5 解析拆成两个空 <p> 产生多余留白
+    .replace(/<p>(<div class="math-block"[^>]*><\/div>)<\/p>/g, '$1')
 }
 
 // ─── CJK 邻接的粗体/斜体修正 ─────────────────────────────────────────────────

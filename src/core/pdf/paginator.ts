@@ -542,6 +542,41 @@ export async function paginateSemanticHtml(
         continue
       }
 
+      // 3b. 短引导标签段（如「代码模板：」「残差块代码模板：」「核心：」）跟随紧随的代码块/公式，避免孤悬页底
+      if (
+        node.tagName.toLowerCase() === 'p' &&
+        nextNode &&
+        (nextNode.tagName.toLowerCase() === 'pre' || nextNode.classList.contains('math-block'))
+      ) {
+        const text = (node.textContent || '').trim()
+        if (text.length > 0 && text.length <= 36 && /[：:]$/.test(text)) {
+          const pH = measureOuterHeight(node)
+          const nextH = measureOuterHeight(nextNode)
+          const keepH = nextH <= usableH * 0.65 ? nextH : Math.min(nextH, getLineHeightPx(nextNode) * 5)
+          if (current.length > 0 && usedH + pH + keepH > usableH) {
+            pushToNextPage()
+          }
+          current.push(node)
+          usedH += pH
+          qIdx++
+          continue
+        }
+      }
+
+      // 3c. 章节分隔线（---）若紧随大标题，与标题绑定避免页底出现孤立横线
+      if (node.tagName.toLowerCase() === 'hr' && nextNode && /^h[1-6]$/i.test(nextNode.tagName)) {
+        const hrH = measureOuterHeight(node)
+        const hH = measureOuterHeight(nextNode)
+        const nextMin = estimateNextMinHeight(queue[qIdx + 2])
+        if (current.length > 0 && usedH + hrH + hH + nextMin > usableH) {
+          pushToNextPage()
+        }
+        current.push(node)
+        usedH += hrH
+        qIdx++
+        continue
+      }
+
       // 4. 图片 / Mermaid / 图题成组保持同页
       const isVisualBlock =
         node.classList.contains('mermaid-rendered') ||
@@ -929,7 +964,10 @@ export function createPageSheetElement(
   sheet.setAttribute('data-page', String(options.pageNumber))
   sheet.style.width = `${geometry.pageW}px`
   sheet.style.minHeight = `${geometry.pageH}px`
-  sheet.style.padding = `${geometry.marginTop}px ${geometry.marginRight}px ${geometry.marginBottom}px ${geometry.marginLeft}px`
+  // 外壳纸张不设 padding，四周边距由内层 .md-page-body 承担：
+  // 防止 modern-screenshot 等按 content-box 计算根节点宽高的捕获引擎把右边距裁掉
+  sheet.style.padding = '0'
+  sheet.style.boxSizing = 'border-box'
 
   // 页边距太窄（< 42px ≈ 11mm）时不强行塞页眉页脚，防止压到正文
   const canShowHeader = geometry.marginTop >= 42
@@ -948,9 +986,31 @@ export function createPageSheetElement(
 
   const body = doc.createElement('div')
   body.className = 'md-page-body'
+  body.style.boxSizing = 'border-box'
+  body.style.width = '100%'
+  body.style.minHeight = '100%'
+  body.style.padding = `${geometry.marginTop}px ${geometry.marginRight}px ${geometry.marginBottom}px ${geometry.marginLeft}px`
   for (const n of options.contentNodes) {
     body.appendChild(doc.importNode(n, true))
   }
+  // 跨页续接的有序列表 <ol start="N"> 同步到 CSS counter-reset（同时写入 data-md-ol-num，
+  // 兼容不执行 CSS counter() 的 SVG foreignObject 捕获引擎）
+  body.querySelectorAll<HTMLOListElement>('ol[start]').forEach((ol) => {
+    const startVal = parseInt(ol.getAttribute('start') || '1', 10)
+    if (Number.isFinite(startVal) && startVal > 1) {
+      ol.style.setProperty('counter-reset', `md-ol ${startVal - 1}`)
+    }
+  })
+  body.querySelectorAll<HTMLOListElement>('ol:not(.task-list):not(.academic-ref-list)').forEach((ol) => {
+    const startVal = parseInt(ol.getAttribute('start') || '1', 10) || 1
+    let num = startVal
+    Array.from(ol.children).forEach((child) => {
+      if (child.tagName.toLowerCase() === 'li') {
+        child.setAttribute('data-md-ol-num', `${num}.`)
+        num++
+      }
+    })
+  })
   sheet.appendChild(body)
 
   if (canShowFooter && hf.showFooter) {

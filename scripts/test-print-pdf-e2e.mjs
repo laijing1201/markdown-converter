@@ -346,15 +346,17 @@ try {
     await renderPage.close()
   }
 
-  // 验证直出 PDF 舞台内代码块零滚动条/零裁切、无序列表圆点显式渲染、加粗字体清晰
+  // 验证直出 PDF 舞台内代码块零滚动条/零裁切、无序圆点与有序编号显式渲染、加粗字体清晰
   const directCssCheck = await page.evaluate(() => {
     const probe = document.createElement('div')
     probe.className = 'md-preview md-direct-pdf-stage tpl-general'
-    probe.innerHTML = '<pre><code>line1\nline2</code></pre><ul><li>列表项一</li></ul><p><strong>加粗关键词</strong></p>'
+    probe.innerHTML = '<pre><code>line1\nline2</code></pre><ul><li>列表项一</li></ul><ol><li data-md-ol-num="1.">有序一</li><li data-md-ol-num="2.">有序二</li></ol><p><strong>加粗关键词</strong></p>'
     document.body.appendChild(probe)
     const pre = probe.querySelector('pre')
     const ul = probe.querySelector('ul')
-    const li = probe.querySelector('li')
+    const li = probe.querySelector('ul > li')
+    const ol = probe.querySelector('ol')
+    const oli = probe.querySelector('ol > li')
     const strong = probe.querySelector('strong')
     const res = {
       preOverflow: getComputedStyle(pre).overflow,
@@ -362,18 +364,22 @@ try {
       preScrollClipped: pre.scrollHeight > pre.clientHeight + 2,
       ulListStyle: getComputedStyle(ul).listStyleType,
       liBulletContent: getComputedStyle(li, '::before').content,
+      olListStyle: getComputedStyle(ol).listStyleType,
+      oliCounterContent: getComputedStyle(oli, '::before').content,
       strongFont: getComputedStyle(strong).fontFamily,
     }
     probe.remove()
     return res
   })
   check(
-    '直出 PDF 代码块零滚动条/自动换行不裁切 + 无序列表圆点恢复 + 粗体清晰',
+    '直出 PDF 代码块零滚动条/自动换行不裁切 + 列表圆点/序号恢复 + 粗体清晰',
     directCssCheck.preOverflow === 'visible' &&
       directCssCheck.preWhiteSpace === 'pre-wrap' &&
       !directCssCheck.preScrollClipped &&
       directCssCheck.liBulletContent.includes('•') &&
-      /SimHei|Microsoft YaHei/i.test(directCssCheck.strongFont),
+      directCssCheck.olListStyle === 'none' &&
+      directCssCheck.oliCounterContent.includes('1.') &&
+      /Microsoft YaHei|SimHei/i.test(directCssCheck.strongFont),
     JSON.stringify(directCssCheck),
   )
 

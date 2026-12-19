@@ -5,9 +5,9 @@
  */
 
 .md-preview {
-  font-family: var(--pd-body-font, SimSun, STSong, 'Songti SC', NSimSun, serif);
-  color: #000000;
-  font-size: var(--pd-body-size, 16px); /* 小四 12pt */
+  font-family: var(--pd-body-font, 'Microsoft YaHei', Arial, 'PingFang SC', sans-serif);
+  color: #1f2937;
+  font-size: var(--pd-body-size, 14px);
   line-height: var(--pd-line, 1.5);
   text-indent: var(--pd-indent, 0);
   text-align: var(--pd-align, left);
@@ -19,8 +19,8 @@
 .md-preview h4,
 .md-preview h5,
 .md-preview h6 {
-  font-family: var(--pd-heading-font, SimHei, 'Heiti SC', STHeiti, sans-serif);
-  color: #000000;
+  font-family: var(--pd-heading-font, 'Microsoft YaHei', 'PingFang SC', SimHei, sans-serif);
+  color: #0f172a;
   border-bottom: none;
   text-indent: 0;
   text-align: left;
@@ -47,24 +47,25 @@
 }
 
 .md-preview pre {
-  background: #f6f8fa;
-  border-radius: 5px;
-  border: 1px solid #d0d7de;
-  padding: 0.55em 0.85em;
-  margin: 0.55em 0;
-  font-size: 0.86em;
-  line-height: 1.45;
+  background: #f8fafc;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
+  border-left: 3px solid #94a3b8;
+  padding: 0.72em 1.05em;
+  margin: 0.75em 0;
+  font-size: 0.87em;
+  line-height: 1.6;
   overflow-x: auto;
   text-indent: 0;
-  color: #24292f;
+  color: #1e293b;
 }
 
 .md-preview code {
   font-family: 'Consolas', 'SFMono-Regular', Menlo, monospace;
-  font-size: 0.86em;
-  color: #c92a2a;
-  background: #fdf2f2;
-  padding: 0.12em 0.32em;
+  font-size: 0.88em;
+  color: #be123c;
+  background: #fff1f2;
+  padding: 0.08em 0.3em;
   border-radius: 3px;
 }
 
@@ -73,52 +74,54 @@
   color: inherit;
   background: transparent;
   padding: 0;
+  border-radius: 0;
 }
 
 .md-preview table {
   width: 100%;
   border-collapse: collapse;
-  margin: 0.55em 0;
-  font-size: 0.9em;
+  margin: 0.75em 0;
+  font-size: 0.93em;
+  line-height: 1.55;
 }
 
 .md-preview th {
-  padding: 5px 8px;
+  padding: 8px 12px;
   text-align: left;
-  font-weight: 600;
-  color: #374151;
+  font-weight: 700;
+  color: #0f172a;
 }
 
 .md-preview td {
-  padding: 4px 8px;
+  padding: 7px 12px;
   text-align: left;
 }
 
 .md-preview blockquote {
-  border-left: 3.5px solid #cbd5e1;
-  margin: 0.55em 0;
-  padding: 0.35em 0.85em;
-  color: #4b5563;
+  border-left: 3.5px solid #94a3b8;
+  margin: 0.75em 0;
+  padding: 0.45em 1em;
+  color: #475569;
   background: #f8fafc;
-  font-style: italic;
+  font-style: normal;
   text-indent: 0;
-  border-radius: 0 4px 4px 0;
+  border-radius: 0 5px 5px 0;
 }
 
 .md-preview img {
   max-width: 100%;
   display: block;
-  margin: 0.75em auto;
+  margin: 0.85em auto;
 }
 
 .md-preview .math-block {
   text-align: center;
-  margin: 0.45em 0;
+  margin: 0.65em 0;
   text-indent: 0;
 }
 
 .md-preview .katex-display {
-  margin: 0.35em 0 !important;
+  margin: 0.65em 0 !important;
 }
 
 .md-preview .math-inline {
@@ -126,25 +129,33 @@
 }
 
 .md-preview hr {
-  margin: 1em 0;
+  margin: 1.15em 0;
   border: none;
-  border-top: 1px solid #e5e7eb;
+  border-top: 1px solid #e2e8f0;
+}
+
+.md-preview hr:has(+ h1) {
+  margin: 1.1em 0 0.25em;
 }
 
 .md-preview ul,
 .md-preview ol {
-  padding-left: 1.65em;
-  margin: 0.3em 0 0.55em;
+  padding-left: 1.6em;
+  margin: 0.45em 0 0.7em;
 }
 
 .md-preview li {
-  margin-bottom: 0.15em;
+  margin-bottom: 0.28em;
   text-indent: 0;
 }
 
 .md-preview li p {
   text-indent: 0;
-  margin: 0;
+  margin: 0.22em 0;
+}
+
+.md-preview li > .math-block {
+  margin: 0.55em 0;
 }
 
 .md-preview ul.task-list {
@@ -313,76 +324,100 @@
 /* ── 模板：通用文档（tpl-general）─────────────────────────────────────────── */
 
 .md-preview.tpl-general h1 {
-  font-size: 1.45em; /* 10.5pt 正文下约 15.2pt */
+  font-size: 1.85em; /* 10.5pt 正文下约 19.4pt，章节层级一目了然 */
   font-weight: 700;
+  color: #0f172a;
+  line-height: 1.3;
   text-align: left;
-  margin: 0.9em 0 0.4em;
+  margin: 1.05em 0 0.55em;
+  padding-bottom: 0.24em;
+  border-bottom: 1.5px solid #e2e8f0;
 }
 
 .md-preview.tpl-general h2 {
-  font-size: 1.24em; /* 约 13pt */
+  font-size: 1.38em; /* 约 14.5pt */
   font-weight: 700;
+  color: #1e293b;
+  line-height: 1.35;
   text-align: left;
-  margin: 0.85em 0 0.35em;
+  margin: 1.05em 0 0.45em;
 }
 
-.md-preview.tpl-general h3,
-.md-preview.tpl-general h4 {
-  font-size: 1.08em; /* 约 11.3pt */
+.md-preview.tpl-general h3 {
+  font-size: 1.16em; /* 约 12.2pt */
   font-weight: 700;
+  color: #334155;
+  line-height: 1.4;
   text-align: left;
-  margin: 0.7em 0 0.28em;
+  margin: 0.9em 0 0.35em;
+}
+
+.md-preview.tpl-general h4 {
+  font-size: 1.04em;
+  font-weight: 700;
+  color: #475569;
+  text-align: left;
+  margin: 0.75em 0 0.28em;
 }
 
 .md-preview.tpl-general p:not([class]) {
-  margin: var(--pd-space-before, 0) 0 var(--pd-space-after, 4pt);
+  margin: var(--pd-space-before, 0) 0 var(--pd-space-after, 5pt);
 }
 
 .md-preview.tpl-general li p {
   text-indent: 0;
 }
 
-/* 细灰网格表 */
+/* 轻盈现代细灰表格（保留淡底色表头，去掉笨重粗框线） */
 .md-preview.tpl-general th,
 .md-preview.tpl-general td {
-  border: 1px solid #e5e7eb;
+  border: 1px solid #e2e8f0;
 }
 
 .md-preview.tpl-general th {
-  background: #f9fafb;
-  border-bottom: 2px solid #9ca3af;
+  background: #f8fafc;
+  color: #0f172a;
+  border-bottom: 1.5px solid #cbd5e1;
 }
 
 /* ── 模板：商务报告（tpl-report）──────────────────────────────────────────── */
 /* 字体与正文样式已由设置的 CSS 变量驱动 */
 
+.md-preview.tpl-report pre {
+  border-left-color: #3b82f6;
+}
+
 .md-preview.tpl-report h1 {
-  font-size: 1.55em;
+  font-size: 1.8em;
   font-weight: 700;
   color: #1f4e79;
+  line-height: 1.3;
   text-align: left;
-  margin: 0.9em 0 0.4em;
+  margin: 1.05em 0 0.5em;
+  padding-bottom: 0.22em;
+  border-bottom: 1.5px solid #dbeafe;
 }
 
 .md-preview.tpl-report h2 {
-  font-size: 1.25em;
+  font-size: 1.36em;
   font-weight: 700;
   color: #2e5e8c;
+  line-height: 1.35;
   text-align: left;
-  margin: 0.85em 0 0.35em;
+  margin: 1em 0 0.42em;
 }
 
 .md-preview.tpl-report h3,
 .md-preview.tpl-report h4 {
-  font-size: 1.08em;
+  font-size: 1.15em;
   font-weight: 700;
   color: #2e5e8c;
   text-align: left;
-  margin: 0.7em 0 0.28em;
+  margin: 0.85em 0 0.32em;
 }
 
 .md-preview.tpl-report p:not([class]) {
-  margin: var(--pd-space-before, 0) 0 var(--pd-space-after, 6pt);
+  margin: var(--pd-space-before, 0) 0 var(--pd-space-after, 5pt);
 }
 
 /* 网格 + 表头着色 */
@@ -603,37 +638,65 @@
   max-height: none !important;
 }
 
-/* SVG foreignObject 渲染不会画 Chromium 原生 ul ::marker：直出 PDF 时用 ::before 显式绘制清晰圆点 */
+/* SVG foreignObject 渲染不会画 Chromium 原生 ::marker：直出 PDF 时用 ::before 显式绘制无序圆点与有序编号 */
 .md-direct-pdf-stage ul:not(.task-list):not(.academic-ref-list) {
   list-style: none !important;
-  padding-left: 1.35em !important;
+  padding-left: 1.5em !important;
 }
 
 .md-direct-pdf-stage ul:not(.task-list):not(.academic-ref-list) > li {
   position: relative;
-  padding-left: 1.05em;
   list-style: none !important;
 }
 
 .md-direct-pdf-stage ul:not(.task-list):not(.academic-ref-list) > li::before {
   content: '•';
   position: absolute;
-  left: 0;
+  left: -1.1em;
+  width: 0.9em;
+  text-align: center;
   top: 0;
-  color: #374151;
+  color: #334155;
   font-weight: 700;
-  font-family: system-ui, -apple-system, sans-serif;
+  font-family: Arial, 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
 }
 
 .md-direct-pdf-stage ul:not(.task-list):not(.academic-ref-list) ul:not(.task-list) > li::before {
   content: '◦';
 }
 
-/* Windows SimSun 在 SVG foreignObject 中无真粗体，加粗关键词改用黑体/雅黑粗体确保清晰醒目 */
+.md-direct-pdf-stage ol:not(.task-list):not(.academic-ref-list) {
+  list-style: none !important;
+  padding-left: 1.8em !important;
+}
+
+.md-direct-pdf-stage ol:not(.task-list):not(.academic-ref-list) > li {
+  position: relative;
+  list-style: none !important;
+}
+
+.md-direct-pdf-stage ol:not(.task-list):not(.academic-ref-list) > li[data-md-ol-num]::before {
+  content: attr(data-md-ol-num);
+  position: absolute;
+  left: -1.7em;
+  width: 1.45em;
+  text-align: right;
+  top: 0;
+  color: #334155;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 加粗关键词：通用/报告模板与正文雅黑同族真粗体；学术论文（宋体）切黑体避免 foreignObject 伪粗体发虚 */
 .md-direct-pdf-stage strong,
 .md-direct-pdf-stage b {
-  font-family: var(--pd-heading-font, SimHei, 'Microsoft YaHei', 'PingFang SC', sans-serif);
   font-weight: 700;
+  color: #0f172a;
+}
+
+.md-direct-pdf-stage.tpl-academic strong,
+.md-direct-pdf-stage.tpl-academic b {
+  font-family: var(--pd-heading-font, SimHei, 'Microsoft YaHei', 'PingFang SC', sans-serif);
 }
 
 .md-direct-pdf-stage pre strong,
@@ -641,16 +704,68 @@
   font-family: inherit;
 }
 
+.dark .md-direct-pdf-stage,
+.dark .md-direct-pdf-stage p,
+.dark .md-direct-pdf-stage li {
+  color: #1f2937 !important;
+}
+
+.dark .md-direct-pdf-stage h1,
+.dark .md-direct-pdf-stage h2,
+.dark .md-direct-pdf-stage h3,
+.dark .md-direct-pdf-stage h4,
+.dark .md-direct-pdf-stage h5,
+.dark .md-direct-pdf-stage h6 {
+  color: #0f172a !important;
+  border-bottom-color: #e2e8f0 !important;
+}
+
+.dark .md-direct-pdf-stage strong,
+.dark .md-direct-pdf-stage b {
+  color: #0f172a !important;
+}
+
+.dark .md-direct-pdf-stage.tpl-report h1 {
+  color: #1f4e79 !important;
+  border-bottom-color: #dbeafe !important;
+}
+
+.dark .md-direct-pdf-stage.tpl-report h2,
+.dark .md-direct-pdf-stage.tpl-report h3,
+.dark .md-direct-pdf-stage.tpl-report h4 {
+  color: #2e5e8c !important;
+}
+
+.dark .md-direct-pdf-stage.tpl-academic th {
+  background: #f9fafb !important;
+  border-color: transparent !important;
+}
+
+.dark .md-direct-pdf-stage.tpl-academic td {
+  border-color: transparent !important;
+}
+
 .dark .md-direct-pdf-stage pre {
-  background: #f6f8fa !important;
-  border-color: #d0d7de !important;
-  color: #24292f !important;
+  background: #f8fafc !important;
+  border-color: #e2e8f0 !important;
+  border-left-color: #94a3b8 !important;
+  color: #1e293b !important;
+}
+
+.dark .md-direct-pdf-stage code {
+  color: #be123c !important;
+  background: #fff1f2 !important;
+}
+
+.dark .md-direct-pdf-stage pre code {
+  color: inherit !important;
+  background: transparent !important;
 }
 
 .dark .md-direct-pdf-stage blockquote {
   background: #f8fafc !important;
-  color: #4b5563 !important;
-  border-left-color: #cbd5e1 !important;
+  color: #475569 !important;
+  border-left-color: #94a3b8 !important;
 }
 
 .dark .md-direct-pdf-stage thead {
@@ -663,8 +778,17 @@
 }
 
 .dark .md-direct-pdf-stage th {
-  background: #f9fafb !important;
-  color: #374151 !important;
+  background: #f8fafc !important;
+  color: #0f172a !important;
+  border-color: #e2e8f0 !important;
+}
+
+.dark .md-direct-pdf-stage td {
+  border-color: #e2e8f0 !important;
+}
+
+.dark .md-direct-pdf-stage.tpl-report pre {
+  border-left-color: #3b82f6 !important;
 }
 
 .dark .md-direct-pdf-stage.tpl-report th {
@@ -673,7 +797,7 @@
 }
 
 .dark .md-direct-pdf-stage .hljs {
-  color: #24292f !important;
+  color: #1e293b !important;
 }
 
 .a4-page .mermaid-rendered svg {

@@ -53,26 +53,26 @@ export const TEMPLATE_CONFIGS: Record<TemplateId, TemplateConfig> = {
   general: {
     id: 'general',
     name: '通用文档',
-    description: '适合日常笔记、AI 问答与技术资料整理。五号正文、1.35 倍行距、现代紧凑版面。',
+    description: '适合日常笔记、AI 问答与技术资料整理。现代无衬线五号正文、清晰标题层级、1.48 倍舒展行距。',
     academicHeuristics: false,
-    bodyFontZh: 'SimSun',
-    bodyFontEn: 'Times New Roman',
-    headingFont: 'SimHei',
+    bodyFontZh: 'Microsoft YaHei',
+    bodyFontEn: 'Arial',
+    headingFont: 'Microsoft YaHei',
     bodySize: 21, // 五号 10.5pt
-    lineSpacing: 324, // 1.35 倍
+    lineSpacing: 355, // 约 1.48 倍，兼顾阅读呼吸感与页面容量
     spaceBeforePt: 0,
-    spaceAfterPt: 4,
+    spaceAfterPt: 5,
     firstLineIndent: 'none',
-    bodyAlign: 'justify',
+    bodyAlign: 'left',
     paper: 'a4',
     orientation: 'portrait',
     margin: 'compact',
-    h1Size: 30, // 15pt
-    h2Size: 26, // 13pt
-    h3Size: 22, // 11pt
+    h1Size: 38, // 19pt 一级大标题
+    h2Size: 28, // 14pt 二级小节
+    h3Size: 24, // 12pt 三级子标题
     h4Size: 21,
-    h1Color: '000000',
-    h2Color: '000000',
+    h1Color: '0F172A',
+    h2Color: '1E293B',
     tableStyle: 'grid',
   },
   academic: {
@@ -176,7 +176,7 @@ export interface DocSettings {
 
 export const SETTINGS_SCHEMA_VERSION = 3
 export const SETTINGS_KEY = 'markdoc.settings.v3'
-const TYPOGRAPHY_MIGRATION_KEY = 'markdoc.typographyMigrated.v4'
+const TYPOGRAPHY_MIGRATION_KEY = 'markdoc.typographyMigrated.v5'
 
 /** 排版密度预设：预览区一键切换字号、行距与页边距 */
 export type LayoutDensity = 'compact' | 'standard' | 'comfortable'
@@ -188,21 +188,21 @@ export const LAYOUT_DENSITY_PRESETS: Record<
   compact: {
     label: '紧凑',
     bodySize: 19, // 9.5pt：一页高容量，适合考前复习/代码速查
-    lineSpacing: 288, // 1.2 倍
+    lineSpacing: 300, // 1.25 倍
     spaceAfterPt: 3,
     marginPreset: 'narrow', // 12.7mm
   },
   standard: {
     label: '标准',
-    bodySize: 21, // 10.5pt：现代文档/论文黄金比例
-    lineSpacing: 324, // 1.35 倍
-    spaceAfterPt: 4,
+    bodySize: 21, // 10.5pt：现代技术文档/笔记黄金比例
+    lineSpacing: 355, // 约 1.48 倍
+    spaceAfterPt: 5,
     marginPreset: 'compact', // 18mm
   },
   comfortable: {
     label: '宽松',
-    bodySize: 24, // 12pt：传统公文大字号
-    lineSpacing: 360, // 1.5 倍
+    bodySize: 24, // 12pt：宽裕阅读大字号
+    lineSpacing: 384, // 1.6 倍
     spaceAfterPt: 6,
     marginPreset: 'normal', // 25.4mm
   },
@@ -318,20 +318,32 @@ export function loadDocSettings(): DocSettings {
     const raw = localStorage.getItem(SETTINGS_KEY)
     if (raw) {
       const parsed = normalizeDocSettings(JSON.parse(raw))
-      // 一次性平滑迁移：若老用户仍停留在旧版默认大字号（12pt + 2.54cm 宽边距），
-      // 自动升级为更合理的新版标准排版（保留用户选择的模板与页眉/页脚等自定义项）
+      // 一次性平滑迁移：将停留在旧版默认字号/宋体通用模板的老用户自动升级到现代无衬线黄金排版
+      // （保留用户选择的模板、自定义模板及页眉/页脚/标题等个人偏好）
       try {
         if (!localStorage.getItem(TYPOGRAPHY_MIGRATION_KEY)) {
           localStorage.setItem(TYPOGRAPHY_MIGRATION_KEY, '1')
-          if (parsed.bodySize === 24 && parsed.lineSpacing === 360 && parsed.marginPreset === 'normal') {
+          const isOldGeneralFont =
+            parsed.template === 'general' &&
+            parsed.bodyFontZh === 'SimSun' &&
+            parsed.bodyFontEn === 'Times New Roman'
+          const isOldV3Defaults =
+            parsed.bodySize === 24 && parsed.lineSpacing === 360 && parsed.marginPreset === 'normal'
+          const isOldV4Standard =
+            parsed.template === 'general' && parsed.bodySize === 21 && parsed.lineSpacing === 324 && parsed.marginPreset === 'compact'
+          if (isOldGeneralFont || isOldV3Defaults || isOldV4Standard) {
             const baseId: TemplateId = parsed.template in TEMPLATE_CONFIGS ? (parsed.template as TemplateId) : 'general'
             const tpl = TEMPLATE_CONFIGS[baseId]
             const migrated: DocSettings = {
               ...parsed,
+              bodyFontZh: tpl.bodyFontZh,
+              bodyFontEn: tpl.bodyFontEn,
+              headingFont: tpl.headingFont,
               bodySize: tpl.bodySize,
               lineSpacing: tpl.lineSpacing,
               spaceAfterPt: tpl.spaceAfterPt,
               firstLineIndent: tpl.firstLineIndent,
+              bodyAlign: tpl.bodyAlign,
               marginPreset: tpl.margin,
             }
             saveDocSettings(migrated)
@@ -593,9 +605,16 @@ export function cssVarsFor(s: DocSettings): Record<string, string> {
   const landscape = s.orientation === 'landscape'
   const marginsTw = getMarginsTwips(s)
   const padPx = Math.round(marginsTw.top / 15) // 1440 twips = 96px
+  const isSerifBody =
+    s.bodyFontZh === 'SimSun' ||
+    s.bodyFontZh === 'FangSong' ||
+    s.bodyFontZh === 'KaiTi' ||
+    s.bodyFontEn === 'Times New Roman' ||
+    s.bodyFontEn === 'Georgia' ||
+    s.bodyFontEn === 'Cambria'
   return {
-    '--pd-body-font': `"${s.bodyFontEn}", "${s.bodyFontZh}", serif`,
-    '--pd-heading-font': `"${s.headingFont}", sans-serif`,
+    '--pd-body-font': `"${s.bodyFontEn}", "${s.bodyFontZh}", ${isSerifBody ? 'serif' : 'sans-serif'}`,
+    '--pd-heading-font': `"${s.headingFont}", "Microsoft YaHei", "PingFang SC", sans-serif`,
     '--pd-body-size': `${halfPointsToPx(s.bodySize).toFixed(2)}px`,
     '--pd-line': String(s.lineSpacing / 240),
     '--pd-indent': s.firstLineIndent === '2chars' ? '2em' : '0em',
